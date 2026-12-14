@@ -7,15 +7,19 @@ android {
 
     defaultConfig {
         applicationId "ru.centhis.songbook"
-        minSdk 21
+        minSdk 31
         targetSdk 32
-        versionCode 1
-        versionName "1.0"
+        versionCode songbookVersionCode.toInteger()
+        versionName songbookVersionName
 
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
     }
 
     buildTypes {
+        debug {
+            applicationIdSuffix ".debug"
+            versionNameSuffix "-dev"
+        }
         release {
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
@@ -33,6 +37,20 @@ android {
         exclude 'META-INF/LICENSE.txt'
         exclude 'META-INF/NOTICE'
         exclude 'META-INF/NOTICE.txt'
+    }
+}
+
+// Local device builds may advance independently of the release counter.
+androidComponents {
+    onVariants(selector().withBuildType("debug")) { variant ->
+        def overrideCode = providers.gradleProperty("songbookTestVersion")
+        if (overrideCode.isPresent()) {
+            def code = overrideCode.get().toInteger()
+            if (code < 1 || code > 2100000000) {
+                throw new GradleException("songbookTestVersion must be between 1 and 2100000000")
+            }
+            variant.outputs.each { it.versionCode.set(code) }
+        }
     }
 }
 

@@ -1,27 +1,21 @@
 # Songbook
 
-Android-песенник с локальной библиотекой, текстами и аккордами для гитары и укулеле, транспонированием, прокруткой и MP3. В коде есть поиск по AmDm и 5lad и синхронизация Dropbox. Доступность этих сервисов проверяется отдельно.
+Android-песенник с локальной библиотекой, текстами и аккордами для гитары и укулеле, транспонированием, прокруткой и MP3. Есть поиск по AmDm и 5lad и синхронизация с Dropbox. Доступность внешних сервисов проверяется отдельно.
 
-**Проверка установки не пройдена.** Play Защита заблокировала сборку 1.1.0-dev (код 5). [Результаты проверки и условия возобновления установки](docs/migration.md#блокировка-установки-на-стенде).
+**Кнопка `clear` в настройках удаляет все локальные песни и схемы аккордов.** Для тестов используйте отдельную сборку Songbook Debug и копии данных.
 
-**Осторожно с кнопкой `clear` в настройках.** В текущей реализации она очищает каталог с песнями. Для тестов используйте отдельную сборку Songbook Debug и копии данных.
+## Сборка
 
-- [Карта приложения, диаграммы, хранение и риски](docs/architecture.md)
-- [Этапы перехода на Kotlin и проверки](docs/migration.md)
-- [Библиотеки и совместимость](docs/dependencies.md)
-- [Ветки, версии и выпуск APK](docs/releases.md)
-
-## Запуск
-
-Минимальная ОС — Android 12 (API 31). Для текущей сборки нужны JDK 17, Android SDK Platform 32, Build Tools 30.0.3 и Platform Tools. Укажите SDK через `ANDROID_HOME` либо `sdk.dir` в локальном `local.properties`. Gradle Wrapper скачает Gradle 7.3.3. Для первой сборки нужен доступ к репозиториям зависимостей.
+Минимальная ОС — Android 12 (API 31). Нужны JDK 17, Android SDK Platform 37.0, Build Tools 36.0.0 и Platform Tools для устройства. Укажите SDK через `ANDROID_HOME` либо `sdk.dir` в локальном `local.properties`. Gradle Wrapper загружает Gradle 9.6.0. Первая сборка требует доступа к репозиториям зависимостей.
 
 ```sh
-./gradlew :app:testDebugUnitTest :app:assembleDebug
-adb devices -l
-adb install -r app/build/outputs/apk/debug/app-debug.apk
-adb shell am start -W -n ru.centhis.songbook.debug/ru.centhis.songbook.activities.MainActivity
+./gradlew :music:test :app:testDebugUnitTest :app:assembleDebug
+./gradlew :app:lintDebug :app:assembleDebugAndroidTest :app:assembleRelease
 ```
 
-На Xiaomi с запретом установки по ADB откройте APK через системный файловый менеджер. Для подключённого стенда есть локальная команда `songbook-device update`. Она собирает и устанавливает новую тестовую версию через интерфейс телефона. На других машинах этой команды нет.
+Тестовый APK создаётся в `app/build/outputs/apk/debug/app-debug.apk`. Пакет `ru.centhis.songbook.debug` использует отдельные данные и ключ подписи. Установка через ADB зависит от настроек телефона. Перед установкой проверьте [состояние стенда](docs/migration.md).
 
-Обычный пакет `ru.centhis.songbook` и тестовый `ru.centhis.songbook.debug` хранят локальные файлы раздельно. Если войти в один и тот же Dropbox из обеих сборок, облачные файлы могут оказаться общими.
+- [Архитектура и хранение данных](docs/architecture.md)
+- [Перенос на Kotlin и проверка совместимости](docs/migration.md)
+- [Библиотеки и инструменты](docs/dependencies.md)
+- [Ветки, версии и выпуск APK](docs/releases.md)

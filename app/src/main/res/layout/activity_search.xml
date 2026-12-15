@@ -6,10 +6,7 @@
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:orientation="vertical"
-    tools:context=".activities.SearchActivity"
-    >
-
-
+    tools:context=".activities.SearchActivity">
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
@@ -43,15 +40,11 @@
                 android:layout_height="wrap_content"
                 android:text="@string/find" />
         </LinearLayout>
-
-
-
     </LinearLayout>
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="match_parent"
         android:background="@color/cardview_dark_background">
-
         <androidx.recyclerview.widget.RecyclerView
             android:layout_width="match_parent"
             android:layout_height="match_parent"
@@ -62,5 +55,4 @@
         android:layout_width="0dp"
         android:layout_height="0dp"
         android:id="@+id/searchWV"/>
-
 </LinearLayout>

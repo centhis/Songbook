@@ -5,8 +5,6 @@
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     tools:context=".activities.AddSongActivity">
-
-
         <ScrollView
             android:id="@+id/searchTextSV"
             android:layout_width="match_parent"
@@ -15,20 +13,16 @@
             app:layout_constraintStart_toStartOf="parent"
             app:layout_constraintEnd_toEndOf="parent"
             app:layout_constraintBottom_toTopOf="@id/chordsSV">
-
             <TextView
             android:id="@+id/test_find"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:text=""
             tools:layout_editor_absoluteX="2dp"
             tools:layout_editor_absoluteY="5dp"
             android:typeface="monospace"
-
             android:scrollbars="vertical"
             />
         </ScrollView>
-
         <HorizontalScrollView
             android:id="@+id/chordsSV"
             android:layout_width="wrap_content"
@@ -45,15 +39,11 @@
                 android:layout_marginBottom="5dp"
                 android:layout_marginStart="5dp"
                 android:layout_marginEnd="5dp">
-
             </LinearLayout>
-
         </HorizontalScrollView>
     <WebView
         android:layout_width="0dp"
         android:layout_height="0dp"
         android:id="@+id/addWv"
         tools:ignore="MissingConstraints" />
-
-
 </androidx.constraintlayout.widget.ConstraintLayout>

@@ -1,0 +1,292 @@
+package ru.centhis.songbook.activities
+
+import android.content.Intent
+import android.content.SharedPreferences
+import android.graphics.BitmapFactory
+import android.os.Bundle
+import android.util.Log
+import android.view.Menu
+import android.view.MenuItem
+import android.view.WindowManager
+import android.widget.ImageButton
+import android.widget.ImageView
+import android.widget.LinearLayout
+import androidx.appcompat.app.AlertDialog
+import androidx.appcompat.app.AppCompatActivity
+import androidx.core.content.IntentCompat
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.lifecycleScope
+import java.io.File
+import java.io.IOException
+import kotlin.math.roundToInt
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import ru.centhis.songbook.R
+import ru.centhis.songbook.data.Item
+import ru.centhis.songbook.data.SettingsContract
+import ru.centhis.songbook.data.Song
+import ru.centhis.songbook.data.SongLibrary
+import ru.centhis.songbook.databinding.ActivityTextSongBinding
+import ru.centhis.songbook.parsing.downloadChord
+import ru.centhis.songbook.reader.SongAutoScroll
+import ru.centhis.songbook.reader.SongPlayback
+import ru.centhis.songbook.reader.renderSongText
+import ru.centhis.songbook.data.SongPreferences
+
+class TextSongActivity : AppCompatActivity() {
+    private lateinit var binding: ActivityTextSongBinding
+    private lateinit var item: Item
+    private lateinit var library: SongLibrary
+    private lateinit var preferences: SharedPreferences
+    private lateinit var songPreferences: SongPreferences
+    private lateinit var playback: SongPlayback
+    private lateinit var autoScroll: SongAutoScroll
+    private var ukulele = false
+    private var fontSize = SettingsContract.FS_SONG_MIN
+    private var semitones = 0
+    private var song: Song? = null
+    private var songJob: Job? = null
+    private var diagramsJob: Job? = null
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        binding = ActivityTextSongBinding.inflate(layoutInflater)
+        setContentView(binding.root)
+        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+
+        val selected = IntentCompat.getSerializableExtra(intent, "item", Item::class.java)
+        if (selected == null) {
+            finish()
+            return
+        }
+        item = selected
+        title = item.name
+        ukulele = intent.getStringExtra(SettingsContract.SONG_VERSION) == SettingsContract.SONG_VERSION_UKULELE
+        library = SongLibrary(filesDir)
+        preferences = getSharedPreferences(SettingsContract.APP_NAME, MODE_PRIVATE)
+
+        playback = SongPlayback(this, File(item.source, "song.mp3")) { playing ->
+            binding.playBtn.setImageResource(
+                if (playing) R.drawable.ic_baseline_stop_24 else R.drawable.ic_baseline_play_arrow_24,
+            )
+        }
+        autoScroll = SongAutoScroll(binding.textScrollView, lifecycleScope)
+        binding.playBtn.setOnClickListener { playback.toggle() }
+        binding.scrollBtn.setOnClickListener {
+            if (!::songPreferences.isInitialized) return@setOnClickListener
+            val speed = songPreferences.getInt(SettingsContract.SCROLL_SONG, 0)
+            val countdown = songPreferences.getInt(SettingsContract.SCROLL_COUNTDOWN, 0).takeUnless { it == 0 }
+                ?: preferences.getInt(SettingsContract.SCROLL_COUNTDOWN, SettingsContract.DEFAULT_SCROLL_COUNTDOWN)
+            autoScroll.toggle(playback.durationMillis, speed, countdown)
+        }
+        if (!playback.isAvailable) {
+            for (button in listOf(binding.playBtn, binding.scrollBtn)) {
+                button.isEnabled = false
+                button.isClickable = false
+                button.imageAlpha = 25
+            }
+        }
+        supportActionBar?.setDisplayHomeAsUpEnabled(true)
+        binding.fsUpBtn.setOnClickListener { changeFontSize(1) }
+        binding.fsDownBtn.setOnClickListener { changeFontSize(-1) }
+        binding.increaseToneBtn.setOnClickListener { transpose(1) }
+        binding.decreaseToneBtn.setOnClickListener { transpose(-1) }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        if (!::item.isInitialized) return
+        songJob = lifecycleScope.launch {
+            songPreferences = SongPreferences.load(item, cacheDir)
+            fontSize = songPreferences.getInt(SettingsContract.FS_SONG, 0).takeUnless { it == 0 }
+                ?: preferences.getInt(SettingsContract.FS_SONG, SettingsContract.FS_SONG_MIN)
+            semitones = songPreferences.getInt(SettingsContract.TRANSPOND_SONG, 0)
+            updateToneButtons()
+            try {
+                song = withContext(Dispatchers.IO) { Song.read(songFile()) }
+                renderText()
+                renderDiagrams()
+            } catch (error: IOException) {
+                Log.e(TAG, "Can't read song text", error)
+            }
+        }
+    }
+
+    override fun onStop() {
+        songJob?.cancel()
+        diagramsJob?.cancel()
+        stopPlayback()
+        super.onStop()
+    }
+
+    override fun onDestroy() {
+        if (::playback.isInitialized) playback.release()
+        super.onDestroy()
+    }
+
+    override fun onCreateOptionsMenu(menu: Menu): Boolean {
+        menuInflater.inflate(R.menu.songbook_song_menu, menu)
+        return true
+    }
+
+    override fun onPrepareOptionsMenu(menu: Menu): Boolean {
+        if (!::item.isInitialized) return false
+        val switchInstrument = menu.findItem(R.id.actionSwitchInstrument)
+        val hasUkulele = File(item.source, SettingsContract.UKULELE_TEXT_FILE).isFile
+        switchInstrument.isVisible = hasUkulele
+        menu.findItem(R.id.action_add_ukulele_version).setTitle(
+            if (hasUkulele) R.string.edit_ukulele_version else R.string.add_ukulele_version,
+        )
+        switchInstrument.setTitle(if (ukulele) R.string.guitar else R.string.switch_ukulele)
+        return super.onPrepareOptionsMenu(menu)
+    }
+
+    override fun onOptionsItemSelected(item: MenuItem): Boolean {
+        when (item.itemId) {
+            android.R.id.home -> leave(authorIntent())
+            R.id.action_song_settings ->
+                leave(Intent(this, SettingsSongActivity::class.java).putExtra("item", this.item))
+            R.id.actionSwitchInstrument -> {
+                val version = if (ukulele) SettingsContract.SONG_VERSION_GUITAR else SettingsContract.SONG_VERSION_UKULELE
+                leave(Intent(this, TextSongActivity::class.java).putExtra("item", this.item)
+                    .putExtra(SettingsContract.SONG_VERSION, version))
+            }
+            R.id.action_edit -> edit(SettingsContract.SONG_EDIT_VERSION_GUITAR)
+            R.id.action_add_ukulele_version -> edit(SettingsContract.SONG_EDIT_VERSION_UKULELE)
+            R.id.action_delete -> confirmDelete()
+            else -> return super.onOptionsItemSelected(item)
+        }
+        return true
+    }
+
+    private fun songFile(): File = File(
+        item.source,
+        if (ukulele) SettingsContract.UKULELE_TEXT_FILE else SettingsContract.GUITAR_TEXT_FILE,
+    )
+
+    private fun changeFontSize(change: Int) {
+        if (!::songPreferences.isInitialized) return
+        fontSize = if (change > 0) {
+            (fontSize + change).coerceAtMost(SettingsContract.FS_SONG_MAX)
+        } else {
+            (fontSize + change).coerceAtLeast(SettingsContract.FS_SONG_MIN)
+        }
+        songPreferences.putInt(SettingsContract.FS_SONG, fontSize)
+        renderText()
+    }
+
+    private fun transpose(change: Int) {
+        if (!::songPreferences.isInitialized) return
+        semitones = (semitones + change).coerceIn(SettingsContract.TRANSPOND_MIN, SettingsContract.TRANSPOND_MAX)
+        songPreferences.putInt(SettingsContract.TRANSPOND_SONG, semitones)
+        updateToneButtons()
+        renderText()
+        renderDiagrams()
+    }
+
+    private fun updateToneButtons() {
+        fun update(button: ImageButton, active: Boolean) {
+            if (active) {
+                button.setColorFilter(ContextCompat.getColor(this, R.color.red))
+            } else {
+                button.clearColorFilter()
+            }
+        }
+        update(binding.increaseToneBtn, semitones > 0)
+        update(binding.decreaseToneBtn, semitones < 0)
+    }
+
+    private fun renderText() {
+        val currentSong = song ?: return
+        binding.textSongLayout.renderSongText(currentSong.lines, fontSize, semitones)
+    }
+
+    private fun renderDiagrams() {
+        diagramsJob?.cancel()
+        binding.textChordsLL.removeAllViews()
+        if (!preferences.getBoolean(SettingsContract.SHOW_CHORDS, false)) return
+        val chordNames = song?.chords(semitones) ?: return
+        val directory = if (ukulele) library.ukuleleChords else library.chords
+        val diagrams = chordNames.mapNotNull { chord ->
+            if ('/' in chord || '\\' in chord) return@mapNotNull null
+            val name = chord.replace('#', 'w')
+            File(directory, if (ukulele) "$name.png" else "${name}_0.gif")
+        }
+        diagramsJob = lifecycleScope.launch {
+            val (cached, missing) = withContext(Dispatchers.IO) { diagrams.partition { it.isFile } }
+            for (file in cached) showDiagram(file)
+            if (ukulele) {
+                for (file in missing) {
+                    try {
+                        showDiagram(downloadChord("https://ukula.ru/newchords/${file.name}", directory, cacheDir))
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (error: Exception) {
+                        Log.e(TAG, "Can't load ukulele diagram", error)
+                    }
+                }
+            }
+        }
+    }
+
+    private suspend fun showDiagram(file: File) {
+        val bitmap = withContext(Dispatchers.IO) { BitmapFactory.decodeFile(file.path) } ?: return
+        val size = (60 * resources.displayMetrics.density).roundToInt()
+        val diagram = ImageView(this).apply {
+            layoutParams = LinearLayout.LayoutParams(size, size)
+            setImageBitmap(bitmap)
+        }
+        binding.textChordsLL.addView(diagram)
+    }
+
+    private fun edit(version: String) {
+        leave(Intent(this, EditTextActivity::class.java).putExtra("item", item)
+            .putExtra(SettingsContract.SONG_EDIT_VERSION, version))
+    }
+
+    private fun authorIntent(): Intent {
+        val directory = File(item.source).absoluteFile.parentFile
+        val author = Item(
+            name = preferences.getString(SettingsContract.CURRENT_AUTHOR, null) ?: directory?.name.orEmpty(),
+            source = directory?.path.orEmpty(),
+            type = "folder",
+        )
+        return Intent(this, ListSongActivity::class.java).putExtra("item", author)
+    }
+
+    private fun confirmDelete() {
+        AlertDialog.Builder(this)
+            .setMessage(getString(R.string.alert_dialog_delete_song_message_start) +
+                item.name + getString(R.string.alert_dialog_delete_song_message_end))
+            .setTitle(R.string.alert_dialog_delete_song_title)
+            .setPositiveButton(R.string.yes) { _, _ ->
+                lifecycleScope.launch {
+                    try {
+                        val authorRemoved = library.delete(item, preferences)
+                        leave(if (authorRemoved) Intent(this@TextSongActivity, MainActivity::class.java) else authorIntent())
+                    } catch (error: IOException) {
+                        Log.e(TAG, "Can't delete song", error)
+                    }
+                }
+            }
+            .setNegativeButton(R.string.cancel, null)
+            .show()
+    }
+
+    private fun leave(intent: Intent) {
+        stopPlayback()
+        startActivity(intent)
+    }
+
+    private fun stopPlayback() {
+        if (::autoScroll.isInitialized) autoScroll.stop()
+        if (::playback.isInitialized) playback.pause()
+    }
+
+    private companion object {
+        val TAG: String = TextSongActivity::class.java.simpleName
+    }
+}

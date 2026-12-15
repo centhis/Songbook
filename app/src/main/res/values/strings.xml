@@ -7,7 +7,6 @@
     <string name="dbx_text">DropBox</string>
     <string name="loading">Загрузка</string>
     <string name="settings">Настройки</string>
-    <string name="scroll_button">Scroll</string>
     <string name="default_song_text_size">Размер шрифта в тексте песни по умочланию</string>
     <string name="default_show_chord_text">Отображать подсказки для аккордов</string>
     <string name="songs_settings">Настройки песен</string>
@@ -16,19 +15,15 @@
     <string name="song_scroll_speed">Корректировка длительности песни, сек\n+ замедлить скроллинг\n- ускорить скроллинг</string>
     <string name="song_scroll_count_down">Задержка перед скроллингом, сек</string>
     <string name="edit">Редактировать</string>
-    <string name="editing">Редактирование</string>
     <string name="save_question">Сохранить?</string>
     <string name="yes">Да</string>
     <string name="cancel">Отмена</string>
     <string name="tone">Тональность</string>
     <string name="find_AmDm">Найти на AmDm.ru</string>
     <string name="find_5lad">Найти на 5lad.ru</string>
-    <string name="find_ukula">Найти на ukula.ru</string>
     <string name="find">Поиск</string>
     <string name="search_name">Название</string>
-    <string name="search_title">Поиск AmDm</string>
     <string name="add_song_amdm">Добавить песню</string>
-    <string name="song_saved">Песня добавлена</string>
     <string name="song_saved_error">Что то пошло не так</string>
     <string name="add_song_ok_button">Перейти к песне</string>
     <string name="add_song_cancel_button">Перейти к поиску</string>
@@ -45,5 +40,11 @@
     <string name="guitar">Гитара</string>
     <string name="ukulele">Укулуеле</string>
     <string name="switch_ukulele">Укулеле</string>
-    <string name="switch_guitar">Гитара</string>
+    <string name="font_size_default" translatable="false">20</string>
+    <string name="countdown_default" translatable="false">10</string>
+    <string name="zero" translatable="false">0</string>
+    <string name="clear_files" translatable="false">clear</string>
+    <string name="mp3_label" translatable="false">mp3</string>
+    <string name="guitar_label" translatable="false">guitar</string>
+    <string name="ukulele_label" translatable="false">ukulele</string>
 </resources>

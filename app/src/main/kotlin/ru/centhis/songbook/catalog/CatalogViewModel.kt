@@ -1,18 +1,17 @@
 package ru.centhis.songbook.catalog
 
-import ru.centhis.songbook.data.Item
-import ru.centhis.songbook.data.SongLibrary
-
 import android.content.SharedPreferences
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import java.io.IOException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
-import java.io.IOException
+import ru.centhis.songbook.data.Item
+import ru.centhis.songbook.data.SongLibrary
 
 class CatalogViewModel(
     private val library: SongLibrary,
@@ -20,6 +19,7 @@ class CatalogViewModel(
 ) : ViewModel() {
     private val items = MutableStateFlow<List<Item>>(emptyList())
     private val query = MutableStateFlow("")
+    val unavailable = MutableStateFlow(false)
     private var loading: Job? = null
 
     val results = combine(items, query) { entries, filter ->
@@ -35,7 +35,10 @@ class CatalogViewModel(
         loading = viewModelScope.launch {
             try {
                 items.value = if (artist == null) library.artists() else library.tracks(artist)
+                unavailable.value = false
             } catch (e: IOException) {
+                items.value = emptyList()
+                unavailable.value = true
                 android.util.Log.e("Catalog", "Cannot read library", e)
             }
         }

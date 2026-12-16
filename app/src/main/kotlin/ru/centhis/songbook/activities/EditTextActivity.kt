@@ -8,22 +8,23 @@ import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.IntentCompat
 import androidx.lifecycle.lifecycleScope
-import java.io.File
 import java.io.IOException
 import java.util.regex.Pattern
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import ru.centhis.songbook.R
 import ru.centhis.songbook.data.Item
+import ru.centhis.songbook.data.LibraryFile
 import ru.centhis.songbook.data.SettingsContract
 import ru.centhis.songbook.data.Song
+import ru.centhis.songbook.data.SongLibrary
+import ru.centhis.songbook.data.libraryWrites
 import ru.centhis.songbook.databinding.ActivityEditTextBinding
 
 class EditTextActivity : AppCompatActivity() {
     private lateinit var binding: ActivityEditTextBinding
     private lateinit var item: Item
-    private lateinit var songFile: File
+    private lateinit var songFile: LibraryFile
     private var originalText: String? = null
     private var saving = false
 
@@ -41,20 +42,21 @@ class EditTextActivity : AppCompatActivity() {
         val ukulele = intent.getStringExtra(SettingsContract.SONG_EDIT_VERSION) ==
             SettingsContract.SONG_EDIT_VERSION_UKULELE
         title = getString(if (ukulele) R.string.ukulele else R.string.guitar)
-        songFile = File(
-            item.source,
-            if (ukulele) SettingsContract.UKULELE_TEXT_FILE else SettingsContract.GUITAR_TEXT_FILE,
+        val directory = SongLibrary.from(this).file(item)
+        songFile = directory.resolve(
+            if (ukulele) SettingsContract.UKULELE_TEXT_FILE else SettingsContract.GUITAR_TEXT_FILE
         )
         supportActionBar?.setDisplayHomeAsUpEnabled(true)
         binding.songTextET.isEnabled = false
         lifecycleScope.launch {
             try {
-                val (original, editable) = withContext(Dispatchers.IO) {
+                val (original, editable) = withContext(libraryWrites) {
                     if (ukulele && !songFile.exists()) {
-                        val guitarText = Song.read(File(item.source, SettingsContract.GUITAR_TEXT_FILE)).editorText()
-                        if (songFile.createNewFile()) return@withContext "" to guitarText
+                        val guitarText = directory.resolve(SettingsContract.GUITAR_TEXT_FILE).readSong().editorText()
+                        songFile.write(replace = false) { }
+                        return@withContext "" to guitarText
                     }
-                    val text = Song.read(songFile).editorText()
+                    val text = songFile.readSong().editorText()
                     text to text
                 }
                 originalText = original
@@ -93,12 +95,13 @@ class EditTextActivity : AppCompatActivity() {
         binding.songTextET.isEnabled = false
         lifecycleScope.launch {
             try {
-                withContext(Dispatchers.IO) {
-                    Song.write(songFile, LINE_SEPARATOR.split(edited).toList(), cacheDir)
+                withContext(libraryWrites) {
+                    songFile.write { Song.write(it, LINE_SEPARATOR.split(edited).toList()) }
                 }
                 openReader()
             } catch (error: IOException) {
-                Log.e(TAG, "Can't save song text", error)
+                Log.e(TAG, "Cannot save song text", error)
+                android.widget.Toast.makeText(this@EditTextActivity, R.string.folder_error, android.widget.Toast.LENGTH_LONG).show()
             } finally {
                 saving = false
                 binding.songTextET.isEnabled = true

@@ -15,7 +15,7 @@ class SongTest {
     private fun load(vararg lines: String): Song {
         val file = folder.newFile()
         file.writeText(lines.joinToString("\n", postfix = "\n"))
-        return Song.read(file)
+        return file.inputStream().use(Song::read)
     }
 
     @Test
@@ -38,8 +38,8 @@ class SongTest {
     fun readsSavedTextWithCyrillicAndEmptyLines() {
         val lines = listOf("Куплет", "", "Ёж и ёлка")
         val target = folder.newFile()
-        Song.write(target, lines, folder.root)
-        assertEquals(lines, Song.read(target).lines)
+        target.outputStream().use { Song.write(it, lines) }
+        assertEquals(lines, target.inputStream().use(Song::read).lines)
     }
 
     @Test

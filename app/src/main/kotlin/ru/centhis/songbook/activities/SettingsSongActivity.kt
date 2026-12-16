@@ -12,8 +12,9 @@ import kotlinx.coroutines.launch
 import ru.centhis.songbook.R
 import ru.centhis.songbook.data.Item
 import ru.centhis.songbook.data.SettingsContract
-import ru.centhis.songbook.databinding.ActivitySettingsSongBinding
+import ru.centhis.songbook.data.SongLibrary
 import ru.centhis.songbook.data.SongPreferences
+import ru.centhis.songbook.databinding.ActivitySettingsSongBinding
 
 class SettingsSongActivity : AppCompatActivity() {
     private lateinit var item: Item
@@ -32,7 +33,7 @@ class SettingsSongActivity : AppCompatActivity() {
         item = selected
         title = "${item.name} - ${getString(R.string.settings)}"
         lifecycleScope.launch {
-            songPreferences = SongPreferences.load(item, cacheDir)
+            songPreferences = SongPreferences.load(SongLibrary.from(this@SettingsSongActivity).file(item))
             bindSettings(binding)
         }
     }

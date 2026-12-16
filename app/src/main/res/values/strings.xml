@@ -43,7 +43,19 @@
     <string name="font_size_default" translatable="false">20</string>
     <string name="countdown_default" translatable="false">10</string>
     <string name="zero" translatable="false">0</string>
-    <string name="clear_files" translatable="false">clear</string>
+    <string name="folder_title">Папка библиотеки</string>
+    <string name="folder_private">Пока в памяти приложения</string>
+    <string name="folder_action">Выбрать или создать папку</string>
+    <string name="folder_setup">Настроить папку для доступа по USB</string>
+    <string name="folder_help">Выберите отдельную папку на телефоне. Чтобы создать новую, нажмите значок папки с плюсом или «Создать папку» в меню системного окна.</string>
+    <string name="folder_structure">Для USB используйте режим «Передача файлов». Путь к песне внутри папки библиотеки — songs/Исполнитель/Песня/text.txt.</string>
+    <string name="folder_first">При первом выборе песни и аккорды будут скопированы. Оригиналы останутся в памяти приложения.</string>
+    <string name="folder_switch">Смена папки откроет другую библиотеку. Файлы останутся на прежнем месте.</string>
+    <string name="folder_error">Папка или файл недоступны. Проверьте доступ к папке в настройках.</string>
+    <string name="folder_retry">Папка недоступна. Выбрать снова</string>
+    <string name="folder_failed">Не удалось подключить папку. Выберите локальную папку с правом записи и проверьте свободное место.</string>
+    <string name="folder_conflict">В папке уже есть другой файл %1$s. Перезаписи не было. Выберите пустую папку или устраните конфликт.</string>
+    <string name="folder_ok">Библиотека подключена</string>
     <string name="mp3_label" translatable="false">mp3</string>
     <string name="guitar_label" translatable="false">guitar</string>
     <string name="ukulele_label" translatable="false">ukulele</string>

@@ -2,20 +2,18 @@ package ru.centhis.songbook.parsing
 
 import java.io.File
 import java.net.URL
-import java.nio.file.Files
-import java.nio.file.StandardCopyOption.ATOMIC_MOVE
-import java.nio.file.StandardCopyOption.REPLACE_EXISTING
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
+import ru.centhis.songbook.data.LibraryFile
 
-fun chordCacheFile(url: String, directory: File): File {
+fun chordCacheFile(url: String, directory: LibraryFile): LibraryFile {
     val filename = url.substringAfterLast('/').substringAfterLast('\\')
     require(filename.isNotEmpty() && filename != "." && filename != "..")
-    return File(directory, filename)
+    return directory.resolve(filename)
 }
 
-suspend fun downloadChord(url: String, directory: File, staging: File): File = withContext(Dispatchers.IO) {
+suspend fun downloadChord(url: String, directory: LibraryFile, staging: File): LibraryFile = withContext(Dispatchers.IO) {
     val file = chordCacheFile(url, directory)
     if (file.isFile) return@withContext file
 
@@ -30,7 +28,7 @@ suspend fun downloadChord(url: String, directory: File, staging: File): File = w
             temporaryFile.outputStream().use { output -> input.copyTo(output) }
         }
         ensureActive()
-        Files.move(temporaryFile.toPath(), file.toPath(), ATOMIC_MOVE, REPLACE_EXISTING)
+        file.write { out -> temporaryFile.inputStream().use { it.copyTo(out) } }
         file
     } finally {
         temporaryFile.delete()

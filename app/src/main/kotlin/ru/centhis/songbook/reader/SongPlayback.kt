@@ -3,10 +3,9 @@ package ru.centhis.songbook.reader
 import android.content.Context
 import android.media.MediaPlayer
 import android.net.Uri
-import java.io.File
 
-internal class SongPlayback(context: Context, audio: File, private val onPlayingChanged: (Boolean) -> Unit) {
-    private val player = if (audio.isFile) MediaPlayer.create(context, Uri.fromFile(audio)) else null
+internal class SongPlayback(context: Context, audio: Uri?, private val onPlayingChanged: (Boolean) -> Unit) {
+    private val player = audio?.let { MediaPlayer.create(context, it) }
 
     val isAvailable: Boolean get() = player != null
     val durationMillis: Int get() = player?.duration ?: 0

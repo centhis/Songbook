@@ -1,9 +1,7 @@
 package ru.centhis.songbook.data
 
-import java.io.File
-import java.nio.file.Files
-import java.nio.file.StandardCopyOption.ATOMIC_MOVE
-import java.nio.file.StandardCopyOption.REPLACE_EXISTING
+import java.io.InputStream
+import java.io.OutputStream
 import ru.centhis.songbook.util.ChordNotation
 
 class Song(val lines: List<String>) {
@@ -16,21 +14,12 @@ class Song(val lines: List<String>) {
         chordNames.map { ChordNotation.transposeChord(it, semitones) }
 
     companion object {
-        fun read(file: File): Song = Song(file.readLines())
+        fun read(input: InputStream) = Song(input.bufferedReader().readLines())
 
-        fun write(file: File, lines: List<String>, staging: File) {
-            val temporaryFile = File.createTempFile(".song-", ".tmp", staging)
-            try {
-                temporaryFile.bufferedWriter().use { writer ->
-                    for (line in lines) {
-                        writer.write(line)
-                        writer.newLine()
-                    }
-                }
-                Files.move(temporaryFile.toPath(), file.toPath(), ATOMIC_MOVE, REPLACE_EXISTING)
-            } finally {
-                temporaryFile.delete()
-            }
+        fun write(output: OutputStream, lines: List<String>) {
+            val writer = output.bufferedWriter()
+            for (line in lines) writer.appendLine(line)
+            writer.flush()
         }
     }
 }

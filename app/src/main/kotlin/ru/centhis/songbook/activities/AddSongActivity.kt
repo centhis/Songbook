@@ -14,6 +14,9 @@ import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.IntentCompat
 import androidx.lifecycle.lifecycleScope
+import java.io.IOException
+import java.util.Locale
+import kotlin.math.roundToInt
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -21,6 +24,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import ru.centhis.songbook.R
 import ru.centhis.songbook.data.Item
+import ru.centhis.songbook.data.LibraryFile
 import ru.centhis.songbook.data.SearchSongResult
 import ru.centhis.songbook.data.SettingsContract
 import ru.centhis.songbook.data.SongLibrary
@@ -30,9 +34,6 @@ import ru.centhis.songbook.parsing.FiveLadPage
 import ru.centhis.songbook.parsing.chordCacheFile
 import ru.centhis.songbook.parsing.downloadChord
 import ru.centhis.songbook.util.sendSongError
-import java.io.File
-import java.util.Locale
-import kotlin.math.roundToInt
 
 class AddSongActivity : AppCompatActivity() {
     private lateinit var binding: ActivityAddSongBinding
@@ -85,12 +86,16 @@ class AddSongActivity : AppCompatActivity() {
 
             text = song.text
             binding.testFind.text = song.text
-            if (song.chordsSrc.isNotEmpty()) showChordImages(song.chordsSrc)
+            if (song.chordsSrc.isNotEmpty()) try {
+                showChordImages(song.chordsSrc)
+            } catch (error: IOException) {
+                Log.e(TAG, "Cannot read chord cache", error)
+            }
         }
     }
 
     private suspend fun showChordImages(urls: List<String>) {
-        val directory = SongLibrary(filesDir).chords
+        val directory = SongLibrary.from(this@AddSongActivity).chords
         val (cached, missing) = withContext(Dispatchers.IO) {
             urls.mapNotNull { url ->
                 try {
@@ -115,8 +120,8 @@ class AddSongActivity : AppCompatActivity() {
         }
     }
 
-    private suspend fun decode(file: File): Bitmap? =
-        withContext(Dispatchers.IO) { BitmapFactory.decodeFile(file.absolutePath) }
+    private suspend fun decode(file: LibraryFile): Bitmap? =
+        withContext(Dispatchers.IO) { file.inputStream().use { BitmapFactory.decodeStream(it) } }
 
     private fun showChordImage(bitmap: Bitmap?) {
         val imageView = ImageView(this)
@@ -147,8 +152,8 @@ class AddSongActivity : AppCompatActivity() {
         val contents = text.toString()
         saveJob = lifecycleScope.launch {
             try {
-                val directory = SongLibrary(filesDir).importSong(
-                    selection.artistName, selection.songName, contents, cacheDir
+                val directory = SongLibrary.from(this@AddSongActivity).importSong(
+                    selection.artistName, selection.songName, contents
                 )
                 showSavedDialog(selection, directory)
             } catch (error: CancellationException) {
@@ -161,12 +166,12 @@ class AddSongActivity : AppCompatActivity() {
         }
     }
 
-    private fun showSavedDialog(selection: SearchSongResult, directory: File) {
+    private fun showSavedDialog(selection: SearchSongResult, directory: LibraryFile) {
         AlertDialog.Builder(this)
             .setTitle(R.string.add_song_ad_title)
             .setMessage(R.string.add_song_ad_message)
             .setPositiveButton(R.string.add_song_ok_button) { _, _ ->
-                val item = Item(selection.songName, directory.absolutePath, "text")
+                val item = Item(selection.songName, directory.path, "text")
                 getSharedPreferences(SettingsContract.APP_NAME, MODE_PRIVATE)
                     .edit().putString(SettingsContract.CURRENT_AUTHOR, selection.artistName).apply()
                 startActivity(Intent(this, TextSongActivity::class.java).putExtra("item", item))

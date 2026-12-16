@@ -13,10 +13,9 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
-import androidx.core.content.IntentCompat
 import androidx.core.content.ContextCompat
+import androidx.core.content.IntentCompat
 import androidx.lifecycle.lifecycleScope
-import java.io.File
 import java.io.IOException
 import kotlin.math.roundToInt
 import kotlinx.coroutines.CancellationException
@@ -26,15 +25,16 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import ru.centhis.songbook.R
 import ru.centhis.songbook.data.Item
+import ru.centhis.songbook.data.LibraryFile
 import ru.centhis.songbook.data.SettingsContract
 import ru.centhis.songbook.data.Song
 import ru.centhis.songbook.data.SongLibrary
+import ru.centhis.songbook.data.SongPreferences
 import ru.centhis.songbook.databinding.ActivityTextSongBinding
 import ru.centhis.songbook.parsing.downloadChord
 import ru.centhis.songbook.reader.SongAutoScroll
 import ru.centhis.songbook.reader.SongPlayback
 import ru.centhis.songbook.reader.renderSongText
-import ru.centhis.songbook.data.SongPreferences
 
 class TextSongActivity : AppCompatActivity() {
     private lateinit var binding: ActivityTextSongBinding
@@ -44,6 +44,7 @@ class TextSongActivity : AppCompatActivity() {
     private lateinit var songPreferences: SongPreferences
     private lateinit var playback: SongPlayback
     private lateinit var autoScroll: SongAutoScroll
+    private var hasUkulele = false
     private var ukulele = false
     private var fontSize = SettingsContract.FS_SONG_MIN
     private var semitones = 0
@@ -65,14 +66,10 @@ class TextSongActivity : AppCompatActivity() {
         item = selected
         title = item.name
         ukulele = intent.getStringExtra(SettingsContract.SONG_VERSION) == SettingsContract.SONG_VERSION_UKULELE
-        library = SongLibrary(filesDir)
+        library = SongLibrary.from(this)
         preferences = getSharedPreferences(SettingsContract.APP_NAME, MODE_PRIVATE)
 
-        playback = SongPlayback(this, File(item.source, "song.mp3")) { playing ->
-            binding.playBtn.setImageResource(
-                if (playing) R.drawable.ic_baseline_stop_24 else R.drawable.ic_baseline_play_arrow_24,
-            )
-        }
+        setAudioEnabled(false)
         autoScroll = SongAutoScroll(binding.textScrollView, lifecycleScope)
         binding.playBtn.setOnClickListener { playback.toggle() }
         binding.scrollBtn.setOnClickListener {
@@ -81,13 +78,6 @@ class TextSongActivity : AppCompatActivity() {
             val countdown = songPreferences.getInt(SettingsContract.SCROLL_COUNTDOWN, 0).takeUnless { it == 0 }
                 ?: preferences.getInt(SettingsContract.SCROLL_COUNTDOWN, SettingsContract.DEFAULT_SCROLL_COUNTDOWN)
             autoScroll.toggle(playback.durationMillis, speed, countdown)
-        }
-        if (!playback.isAvailable) {
-            for (button in listOf(binding.playBtn, binding.scrollBtn)) {
-                button.isEnabled = false
-                button.isClickable = false
-                button.imageAlpha = 25
-            }
         }
         supportActionBar?.setDisplayHomeAsUpEnabled(true)
         binding.fsUpBtn.setOnClickListener { changeFontSize(1) }
@@ -100,17 +90,25 @@ class TextSongActivity : AppCompatActivity() {
         super.onStart()
         if (!::item.isInitialized) return
         songJob = lifecycleScope.launch {
-            songPreferences = SongPreferences.load(item, cacheDir)
+            val directory = library.file(item)
+            songPreferences = SongPreferences.load(directory)
             fontSize = songPreferences.getInt(SettingsContract.FS_SONG, 0).takeUnless { it == 0 }
                 ?: preferences.getInt(SettingsContract.FS_SONG, SettingsContract.FS_SONG_MIN)
             semitones = songPreferences.getInt(SettingsContract.TRANSPOND_SONG, 0)
             updateToneButtons()
             try {
-                song = withContext(Dispatchers.IO) { Song.read(songFile()) }
+                val files = withContext(Dispatchers.IO) { directory.children().associateBy { it.name } }
+                hasUkulele = SettingsContract.UKULELE_TEXT_FILE in files
+                invalidateOptionsMenu()
+                setupPlayback(files["song.mp3"]?.uri)
+                val filename = if (ukulele) SettingsContract.UKULELE_TEXT_FILE else SettingsContract.GUITAR_TEXT_FILE
+                song = withContext(Dispatchers.IO) { files[filename]?.readSong() ?: throw IOException("Missing song") }
                 renderText()
                 renderDiagrams()
             } catch (error: IOException) {
-                Log.e(TAG, "Can't read song text", error)
+                Log.e(TAG, "Cannot read song text", error)
+                android.widget.Toast.makeText(this@TextSongActivity, R.string.folder_error, android.widget.Toast.LENGTH_LONG).show()
+                finish()
             }
         }
     }
@@ -135,7 +133,6 @@ class TextSongActivity : AppCompatActivity() {
     override fun onPrepareOptionsMenu(menu: Menu): Boolean {
         if (!::item.isInitialized) return false
         val switchInstrument = menu.findItem(R.id.actionSwitchInstrument)
-        val hasUkulele = File(item.source, SettingsContract.UKULELE_TEXT_FILE).isFile
         switchInstrument.isVisible = hasUkulele
         menu.findItem(R.id.action_add_ukulele_version).setTitle(
             if (hasUkulele) R.string.edit_ukulele_version else R.string.add_ukulele_version,
@@ -162,10 +159,22 @@ class TextSongActivity : AppCompatActivity() {
         return true
     }
 
-    private fun songFile(): File = File(
-        item.source,
-        if (ukulele) SettingsContract.UKULELE_TEXT_FILE else SettingsContract.GUITAR_TEXT_FILE,
-    )
+    private fun setAudioEnabled(enabled: Boolean) {
+        for (button in listOf(binding.playBtn, binding.scrollBtn)) {
+            button.isEnabled = enabled
+            button.imageAlpha = if (enabled) 255 else 25
+        }
+    }
+
+    private fun setupPlayback(audio: android.net.Uri?) {
+        if (::playback.isInitialized) playback.release()
+        playback = SongPlayback(this, audio) { playing ->
+            binding.playBtn.setImageResource(
+                if (playing) R.drawable.ic_baseline_stop_24 else R.drawable.ic_baseline_play_arrow_24,
+            )
+        }
+        setAudioEnabled(playback.isAvailable)
+    }
 
     private fun changeFontSize(change: Int) {
         if (!::songPreferences.isInitialized) return
@@ -213,11 +222,20 @@ class TextSongActivity : AppCompatActivity() {
         val diagrams = chordNames.mapNotNull { chord ->
             if ('/' in chord || '\\' in chord) return@mapNotNull null
             val name = chord.replace('#', 'w')
-            File(directory, if (ukulele) "$name.png" else "${name}_0.gif")
+            directory.resolve(if (ukulele) "$name.png" else "${name}_0.gif")
         }
         diagramsJob = lifecycleScope.launch {
-            val (cached, missing) = withContext(Dispatchers.IO) { diagrams.partition { it.isFile } }
-            for (file in cached) showDiagram(file)
+            val (cached, missing) = try {
+                withContext(Dispatchers.IO) { diagrams.partition { it.isFile } }
+            } catch (error: IOException) {
+                Log.e(TAG, "Cannot read chord cache", error)
+                return@launch
+            }
+            for (file in cached) try {
+                showDiagram(file)
+            } catch (error: IOException) {
+                Log.e(TAG, "Cannot read chord diagram", error)
+            }
             if (ukulele) {
                 for (file in missing) {
                     try {
@@ -232,8 +250,8 @@ class TextSongActivity : AppCompatActivity() {
         }
     }
 
-    private suspend fun showDiagram(file: File) {
-        val bitmap = withContext(Dispatchers.IO) { BitmapFactory.decodeFile(file.path) } ?: return
+    private suspend fun showDiagram(file: LibraryFile) {
+        val bitmap = withContext(Dispatchers.IO) { file.inputStream().use { BitmapFactory.decodeStream(it) } } ?: return
         val size = (60 * resources.displayMetrics.density).roundToInt()
         val diagram = ImageView(this).apply {
             layoutParams = LinearLayout.LayoutParams(size, size)
@@ -248,7 +266,7 @@ class TextSongActivity : AppCompatActivity() {
     }
 
     private fun authorIntent(): Intent {
-        val directory = File(item.source).absoluteFile.parentFile
+        val directory = library.file(item).parentFile
         val author = Item(
             name = preferences.getString(SettingsContract.CURRENT_AUTHOR, null) ?: directory?.name.orEmpty(),
             source = directory?.path.orEmpty(),

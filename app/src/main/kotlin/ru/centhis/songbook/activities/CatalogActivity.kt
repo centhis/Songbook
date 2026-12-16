@@ -11,6 +11,7 @@ import androidx.activity.viewModels
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.IntentCompat
+import androidx.core.view.isVisible
 import androidx.core.widget.doAfterTextChanged
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
@@ -18,15 +19,16 @@ import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import androidx.recyclerview.widget.RecyclerView
+import java.io.IOException
 import kotlinx.coroutines.launch
 import ru.centhis.songbook.R
 import ru.centhis.songbook.catalog.CatalogViewModel
-import ru.centhis.songbook.data.Item
 import ru.centhis.songbook.catalog.ItemAdapter
+import ru.centhis.songbook.data.Item
+import ru.centhis.songbook.data.LibraryLocation
 import ru.centhis.songbook.data.SettingsContract
 import ru.centhis.songbook.data.SongLibrary
 import ru.centhis.songbook.databinding.ActivityCatalogBinding
-import java.io.IOException
 
 class MainActivity : CatalogActivity()
 
@@ -54,7 +56,7 @@ sealed class CatalogActivity : AppCompatActivity() {
     private val artist by lazy { selectedArtist() }
     private val catalog by viewModels<CatalogViewModel> {
         viewModelFactory {
-            initializer { CatalogViewModel(SongLibrary(filesDir), artist) }
+            initializer { CatalogViewModel(SongLibrary.from(this@CatalogActivity), artist) }
         }
     }
 
@@ -67,6 +69,16 @@ sealed class CatalogActivity : AppCompatActivity() {
         }
         val binding = ActivityCatalogBinding.inflate(layoutInflater)
         setContentView(binding.root)
+        binding.setupFolder.setOnClickListener { startActivity(Intent(this, SettingsActivity::class.java)) }
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                catalog.unavailable.collect { unavailable ->
+                    binding.setupFolder.isVisible = unavailable || (artist == null &&
+                        LibraryLocation.selected(this@CatalogActivity) == null)
+                    binding.setupFolder.setText(if (unavailable) R.string.folder_retry else R.string.folder_setup)
+                }
+            }
+        }
         bindCatalog(binding.mainSearchET, binding.list)
     }
 

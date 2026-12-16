@@ -1,24 +1,33 @@
 package ru.centhis.songbook.activities
 
+import android.content.Intent
 import android.content.SharedPreferences
 import android.os.Bundle
 import android.util.Log
 import android.view.MenuItem
 import android.view.animation.AnimationUtils
 import android.widget.Toast
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.viewModels
+import androidx.appcompat.app.AlertDialog
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
 import com.dropbox.core.DbxException
+import java.io.IOException
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import ru.centhis.songbook.R
+import ru.centhis.songbook.data.LibraryConflict
+import ru.centhis.songbook.data.LibraryLocation
 import ru.centhis.songbook.data.SettingsContract
-import ru.centhis.songbook.data.SongLibrary
 import ru.centhis.songbook.databinding.ActivitySettingsBinding
 import ru.centhis.songbook.dropbox.DbxUtil
 import ru.centhis.songbook.dropbox.DropboxActivity
 import ru.centhis.songbook.dropbox.DropboxClientFactory
-import java.io.IOException
 
 class SettingsActivity : DropboxActivity() {
+    private val folder by viewModels<FolderViewModel>()
     private lateinit var binding: ActivitySettingsBinding
     private lateinit var prefs: SharedPreferences
 
@@ -43,17 +52,42 @@ class SettingsActivity : DropboxActivity() {
         binding.defaultShowChordSwitch.setOnCheckedChangeListener { _, isChecked ->
             prefs.edit().putBoolean(SettingsContract.SHOW_CHORDS, isChecked).apply()
         }
-        binding.settingsPathTV.text = filesDir.toString()
-        binding.settingsClearCacheBtn.setOnClickListener {
-            lifecycleScope.launch {
-                try {
-                    SongLibrary(filesDir).clearCache()
-                    Toast.makeText(this@SettingsActivity, "Cache cleared", Toast.LENGTH_LONG).show()
-                } catch (error: IOException) {
-                    Log.e(MainActivity::class.java.name, "clearCache: ", error)
-                    Toast.makeText(this@SettingsActivity, "Something wrong", Toast.LENGTH_LONG).show()
+        val tree = LibraryLocation.selected(this)
+        binding.settingsPathTV.text = tree?.let(LibraryLocation::label) ?: getString(R.string.folder_private)
+        binding.folderPolicy.setText(if (tree == null) R.string.folder_first else R.string.folder_switch)
+        binding.chooseFolder.setOnClickListener { chooseFolder.launch(tree) }
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                folder.selection.collect { request ->
+                    if (request != null) awaitFolder(request)
                 }
             }
+        }
+    }
+
+    private val chooseFolder = registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+        if (uri != null) folder.select(this, uri)
+    }
+
+    private suspend fun awaitFolder(request: kotlinx.coroutines.Deferred<Unit>) {
+        val dialog = showLoadingDialog()
+        try {
+            request.await()
+            folder.consumed()
+            Toast.makeText(this@SettingsActivity, R.string.folder_ok, Toast.LENGTH_SHORT).show()
+            startActivity(Intent(this@SettingsActivity, MainActivity::class.java)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: Exception) {
+            folder.consumed()
+            Log.e("Library", "Cannot open folder", error)
+            val message = if (error is LibraryConflict) getString(R.string.folder_conflict, error.relativePath)
+                else getString(R.string.folder_failed)
+            AlertDialog.Builder(this@SettingsActivity).setMessage(message)
+                .setPositiveButton(android.R.string.ok, null).show()
+        } finally {
+            dialog.dismiss()
         }
     }
 
@@ -135,6 +169,8 @@ class SettingsActivity : DropboxActivity() {
             val dialog = showLoadingDialog()
             try {
                 DbxUtil.syncFiles(this@SettingsActivity, prefs).await()
+            } catch (error: IOException) {
+                Toast.makeText(this@SettingsActivity, R.string.folder_error, Toast.LENGTH_LONG).show()
             } finally {
                 dialog.dismiss()
             }

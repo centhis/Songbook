@@ -8,39 +8,38 @@ import com.dropbox.core.DbxException
 import com.dropbox.core.v2.DbxClientV2
 import com.dropbox.core.v2.files.FileMetadata
 import com.dropbox.core.v2.files.WriteMode
+import java.io.IOException
+import java.util.regex.Pattern
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.withContext
-import ru.centhis.songbook.data.SettingsContract
-import java.io.File
-import java.io.IOException
-import java.util.regex.Pattern
+import ru.centhis.songbook.data.LibraryFile
+import ru.centhis.songbook.data.SongLibrary
 
 internal object DbxUtil {
     private const val TAG = "ru.centhis.songbook.activities.SettingsActivity"
     private val io = Dispatchers.IO.limitedParallelism(1)
     // Keep transfers running if Settings is destroyed. The activity only owns the progress dialog.
     private val syncScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
-    private val localFiles = ArrayList<File>()
 
     fun syncFiles(context: Context, prefs: SharedPreferences): Deferred<Unit> {
         val appContext = context.applicationContext
-        val filesDir = appContext.filesDir
+        val library = SongLibrary.from(appContext)
         val client = DropboxClientFactory.getClient()
         return syncScope.async {
-            deleteQueuedFiles(client, prefs)
-            syncListedFiles(appContext, filesDir, client)
+            deleteQueuedFiles(client, prefs, library.queueKey)
+            syncListedFiles(appContext, library, client)
         }
     }
 
     suspend fun getCurrentAccount(client: DbxClientV2) =
         withContext(io) { client.users().getCurrentAccount() }
 
-    private suspend fun deleteQueuedFiles(client: DbxClientV2, prefs: SharedPreferences) {
-        val queue = prefs.getString(SettingsContract.SONGS_TO_DELETE, "").orEmpty()
+    private suspend fun deleteQueuedFiles(client: DbxClientV2, prefs: SharedPreferences, queueKey: String) {
+        val queue = prefs.getString(queueKey, "").orEmpty()
         val songs = decodeDeletionQueue(queue)
         val remaining = songs.toMutableList()
         for (song in songs) {
@@ -48,7 +47,7 @@ internal object DbxUtil {
                 withContext(io) { deleteFile(client, "songs/$song") }
                 remaining.remove(song)
                 prefs.edit()
-                    .putString(SettingsContract.SONGS_TO_DELETE, remaining.joinToString(";"))
+                    .putString(queueKey, remaining.joinToString(";"))
                     .apply()
             } catch (error: DbxException) {
                 Log.e(TAG, "onError: Failed to delete file", error)
@@ -76,9 +75,8 @@ internal object DbxUtil {
         }
     }
 
-    private suspend fun syncListedFiles(context: Context, filesDir: File, client: DbxClientV2) {
-        val currentLocalFiles = withContext(io) { filesDir.walkTopDown().filter(File::isFile).toList() }
-        localFiles.addAll(currentLocalFiles)
+    private suspend fun syncListedFiles(context: Context, library: SongLibrary, client: DbxClientV2) {
+        val localFiles = withContext(io) { library.files().associateBy { "/" + library.relative(it) } }
         val entries = try {
             withContext(io) { client.files().listFolderBuilder("").withRecursive(true).start().entries }
         } catch (error: DbxException) {
@@ -87,20 +85,21 @@ internal object DbxUtil {
             return
         }
 
-        val storagePath = filesDir.toString()
         val transfers = mutableListOf<suspend () -> Unit>()
         for (metadata in entries.filterIsInstance<FileMetadata>()) {
             try {
-                val file = File(storagePath + metadata.pathDisplay)
+                val path = metadata.pathDisplay ?: continue
+                val local = localFiles[path]
+                val file = local ?: library.managedFile(path.removePrefix("/")) ?: continue
                 val transfer = chooseTransfer(
-                    localExists = file.exists(),
-                    localSize = file.length(),
-                    localModified = file.lastModified(),
+                    localExists = local != null,
+                    localSize = local?.size ?: 0L,
+                    localModified = local?.modified ?: 0L,
                     remoteSize = metadata.size,
                     remoteModified = metadata.serverModified.time,
                 )
                 when (transfer) {
-                    Transfer.DOWNLOAD -> transfers.add { downloadFile(context, filesDir, client, metadata) }
+                    Transfer.DOWNLOAD -> transfers.add { downloadFile(context, file, client, metadata) }
                     Transfer.UPLOAD -> transfers.add { uploadFile(context, client, file, metadata.pathLower) }
                     null -> Unit
                 }
@@ -108,8 +107,7 @@ internal object DbxUtil {
                 error.printStackTrace()
             }
         }
-        for (localFile in localFiles) {
-            val remotePath = localFile.absolutePath.substring(storagePath.length)
+        for ((remotePath, localFile) in localFiles) {
             if (entries.none { it.pathDisplay == remotePath }) {
                 transfers.add { uploadFile(context, client, localFile, remotePath) }
             }
@@ -121,26 +119,17 @@ internal object DbxUtil {
 
     private suspend fun downloadFile(
         context: Context,
-        filesDir: File,
+        file: LibraryFile,
         client: DbxClientV2,
         metadata: FileMetadata,
     ) {
         val directoryError = try {
             withContext(io) {
-                val directory = checkNotNull(File(filesDir.toString() + metadata.pathDisplay).parentFile)
-                val file = File(directory, metadata.name)
-                val error = if (!directory.exists()) {
-                    if (directory.mkdirs()) null else RuntimeException("Unable to create directory: $directory")
-                } else if (!directory.isDirectory) {
-                    return@withContext IllegalStateException("Download path is not a directory: $directory")
-                } else {
-                    null
-                }
-                if (file.exists()) file.delete()
-                file.outputStream().use { output ->
+                file.parentFile?.mkdirs()
+                file.write { output ->
                     client.files().downloadBuilder(metadata.pathLower).start().download(output)
                 }
-                error
+                null
             }
         } catch (error: DbxException) {
             error
@@ -150,7 +139,7 @@ internal object DbxUtil {
         if (directoryError != null) showTransferError(context, "download", directoryError)
     }
 
-    private suspend fun uploadFile(context: Context, client: DbxClientV2, file: File, remotePath: String?) {
+    private suspend fun uploadFile(context: Context, client: DbxClientV2, file: LibraryFile, remotePath: String?) {
         try {
             val result = withContext(io) {
                 file.inputStream().use { input ->

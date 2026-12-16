@@ -6,22 +6,28 @@ import android.view.ViewTreeObserver
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.test.platform.app.InstrumentationRegistry
+import java.util.UUID
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import org.junit.After
 import org.junit.Assert.assertTrue
-import org.junit.Rule
 import org.junit.Test
-import org.junit.rules.TemporaryFolder
 import ru.centhis.songbook.activities.TextSongActivity
 import ru.centhis.songbook.data.Item
+import ru.centhis.songbook.data.SongLibrary
 
 class ReaderLayoutTest {
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
     private val context = instrumentation.targetContext
-    @get:Rule val temp = TemporaryFolder(context.cacheDir)
+    private val artist = SongLibrary.from(context).songs.resolve("ReaderTest-${UUID.randomUUID()}")
+
+    @After fun cleanUp() {
+        if (artist.isDirectory) artist.delete()
+    }
 
     @Test fun lyricsHaveVisibleBoundsAfterFirstLayout() {
-        val directory = temp.newFolder("preview")
+        val directory = artist.resolve("preview")
+        directory.mkdirs()
         directory.resolve("text.txt").writeText("Am\nСтрока\n")
         val intent = Intent(context, TextSongActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)

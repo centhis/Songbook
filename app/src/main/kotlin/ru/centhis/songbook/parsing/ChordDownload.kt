@@ -1,6 +1,5 @@
 package ru.centhis.songbook.parsing
 
-import java.io.File
 import java.net.URL
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
@@ -13,24 +12,20 @@ fun chordCacheFile(url: String, directory: LibraryFile): LibraryFile {
     return directory.resolve(filename)
 }
 
-suspend fun downloadChord(url: String, directory: LibraryFile, staging: File): LibraryFile = withContext(Dispatchers.IO) {
+suspend fun downloadChord(url: String, directory: LibraryFile): LibraryFile = withContext(Dispatchers.IO) {
     val file = chordCacheFile(url, directory)
     if (file.isFile) return@withContext file
 
     directory.mkdirs()
-    val temporaryFile = File.createTempFile(".chord-", ".tmp", staging)
-    try {
-        val connection = URL(url).openConnection().apply {
-            connectTimeout = 15_000
-            readTimeout = 15_000
-        }
-        connection.getInputStream().use { input ->
-            temporaryFile.outputStream().use { output -> input.copyTo(output) }
-        }
-        ensureActive()
-        file.write { out -> temporaryFile.inputStream().use { it.copyTo(out) } }
-        file
-    } finally {
-        temporaryFile.delete()
+    val connection = URL(url).openConnection().apply {
+        connectTimeout = 15_000
+        readTimeout = 15_000
     }
+    connection.getInputStream().use { input ->
+        file.write { output ->
+            input.copyTo(output)
+            ensureActive()
+        }
+    }
+    file
 }

@@ -11,7 +11,6 @@ import androidx.activity.viewModels
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.IntentCompat
-import androidx.core.view.isVisible
 import androidx.core.widget.doAfterTextChanged
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
@@ -25,7 +24,6 @@ import ru.centhis.songbook.R
 import ru.centhis.songbook.catalog.CatalogViewModel
 import ru.centhis.songbook.catalog.ItemAdapter
 import ru.centhis.songbook.data.Item
-import ru.centhis.songbook.data.LibraryLocation
 import ru.centhis.songbook.data.SettingsContract
 import ru.centhis.songbook.data.SongLibrary
 import ru.centhis.songbook.databinding.ActivityCatalogBinding
@@ -62,6 +60,7 @@ sealed class CatalogActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (!requireLibrary()) return
         if (this is ListSongActivity) {
             val selected = artist ?: return finish()
             title = selected.name
@@ -69,13 +68,10 @@ sealed class CatalogActivity : AppCompatActivity() {
         }
         val binding = ActivityCatalogBinding.inflate(layoutInflater)
         setContentView(binding.root)
-        binding.setupFolder.setOnClickListener { startActivity(Intent(this, SettingsActivity::class.java)) }
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
                 catalog.unavailable.collect { unavailable ->
-                    binding.setupFolder.isVisible = unavailable || (artist == null &&
-                        LibraryLocation.selected(this@CatalogActivity) == null)
-                    binding.setupFolder.setText(if (unavailable) R.string.folder_retry else R.string.folder_setup)
+                    if (unavailable) openFolderSettings()
                 }
             }
         }

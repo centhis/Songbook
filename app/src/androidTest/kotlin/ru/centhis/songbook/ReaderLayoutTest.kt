@@ -10,6 +10,9 @@ import java.util.UUID
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import org.junit.After
+import org.junit.Before
+import org.junit.Assume.assumeNotNull
+import ru.centhis.songbook.data.LibraryLocation
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import ru.centhis.songbook.activities.TextSongActivity
@@ -19,10 +22,12 @@ import ru.centhis.songbook.data.SongLibrary
 class ReaderLayoutTest {
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
     private val context = instrumentation.targetContext
-    private val artist = SongLibrary.from(context).songs.resolve("ReaderTest-${UUID.randomUUID()}")
+    private val artist by lazy { SongLibrary.from(context).songs.resolve("ReaderTest-${UUID.randomUUID()}") }
+
+    @Before fun requireTree() = assumeNotNull(LibraryLocation.selected(context))
 
     @After fun cleanUp() {
-        if (artist.isDirectory) artist.delete()
+        if (LibraryLocation.selected(context) != null && artist.isDirectory) artist.delete()
     }
 
     @Test fun lyricsHaveVisibleBoundsAfterFirstLayout() {

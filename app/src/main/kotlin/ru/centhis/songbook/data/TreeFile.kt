@@ -31,16 +31,19 @@ internal class TreeFile private constructor(
     override val modified get() = entry?.modified ?: 0L
     override fun child(name: String) = TreeFile(resolver, tree, this, name, null)
 
+    fun canAccessRoot(): Boolean = access {
+        val root = Documents.buildDocumentUriUsingTree(tree, Documents.getTreeDocumentId(tree))
+        val columns = arrayOf(Document.COLUMN_MIME_TYPE, Document.COLUMN_FLAGS)
+        resolver.query(root, columns, null, null, null)?.use {
+            it.moveToFirst() && it.getString(0) == Document.MIME_TYPE_DIR &&
+                it.getInt(1) and Document.FLAG_DIR_SUPPORTS_CREATE != 0
+        } == true
+    }
+
     private fun list(): List<Entry> = access {
         val directory = entry ?: return@access emptyList()
         if (!directory.directory) throw IOException("Expected a directory")
-        if (parentFile == null) {
-            val root = Documents.buildDocumentUriUsingTree(tree, directory.id)
-            val present = resolver.query(root, arrayOf(Document.COLUMN_MIME_TYPE), null, null, null)?.use {
-                it.moveToFirst() && it.getString(0) == Document.MIME_TYPE_DIR
-            }
-            if (present != true) throw IOException("Library folder is missing")
-        }
+        if (parentFile == null && !canAccessRoot()) throw IOException("Library folder unavailable")
         val children = Documents.buildChildDocumentsUriUsingTree(tree, directory.id)
         val columns = arrayOf(Document.COLUMN_DOCUMENT_ID, Document.COLUMN_DISPLAY_NAME,
             Document.COLUMN_MIME_TYPE, Document.COLUMN_SIZE, Document.COLUMN_LAST_MODIFIED)

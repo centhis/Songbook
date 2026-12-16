@@ -54,6 +54,7 @@ class TextSongActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (!requireLibrary()) return
         binding = ActivityTextSongBinding.inflate(layoutInflater)
         setContentView(binding.root)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
@@ -239,7 +240,7 @@ class TextSongActivity : AppCompatActivity() {
             if (ukulele) {
                 for (file in missing) {
                     try {
-                        showDiagram(downloadChord("https://ukula.ru/newchords/${file.name}", directory, cacheDir))
+                        showDiagram(downloadChord("https://ukula.ru/newchords/${file.name}", directory))
                     } catch (cancelled: CancellationException) {
                         throw cancelled
                     } catch (error: Exception) {

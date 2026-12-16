@@ -17,20 +17,20 @@
 
 ## Нумерация
 
-[gradle.properties](../gradle.properties) задаёт `songbookVersionName` в формате MAJOR.MINOR.PATCH и целый `songbookVersionCode`. MAJOR обозначает несовместимые изменения формата данных или поведения, MINOR — новые функции, PATCH — исправления. Поднятие минимальной ОС отдельно отмечать в описании релиза. На этой ветке выбрана следующая версия 1.2.0, код 9 после тестовых сборок 1–8. Релиз ещё не опубликован.
+[gradle.properties](../gradle.properties) задаёт `songbookVersionName` в формате MAJOR.MINOR.PATCH и целый `songbookVersionCode`. MAJOR обозначает несовместимые изменения формата данных или поведения, MINOR — новые функции, PATCH — исправления. Поднятие минимальной ОС отдельно отмечать в описании релиза. На этой ветке выбрана следующая версия 1.2.0, код 10 после тестовых сборок 1–9. Релиз ещё не опубликован.
 
 [Настройки вариантов](../app/build.gradle.kts) дают следующие результаты.
 
 | Вариант | Имя версии | Пакет | Код |
 | --- | --- | --- | --- |
-| release | 1.2.0 | `ru.centhis.songbook` | 9 |
-| debug | 1.2.0-dev | `ru.centhis.songbook.debug` | 9 или значение `-PsongbookTestVersion=N` |
+| release | 1.2.0 | `ru.centhis.songbook` | 10 |
+| debug | 1.2.0-dev | `ru.centhis.songbook.debug` | 10 или значение `-PsongbookTestVersion=N` |
 
 Коды пакетов независимы. Для каждого нового выпуска увеличивать код относительно всех ранее распространённых сборок этого пакета. Для обновления тестового телефона использовать код не ниже указанного в проекте и строго больше установленного. Локальный помощник делает это автоматически. При сборке вручную проверить текущий код и передать следующее значение.
 
 ```sh
 adb shell dumpsys package ru.centhis.songbook.debug | grep versionCode
-./gradlew :app:assembleDebug -PsongbookTestVersion=10
+./gradlew :app:assembleDebug -PsongbookTestVersion=11
 ```
 
 Ключ подписи для обновления должен совпадать с ключом установленной версии, в том числе для debug. Секреты и ключи хранить вне Git.

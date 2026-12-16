@@ -45,6 +45,7 @@ class AddSongActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (!requireLibrary()) return
         binding = ActivityAddSongBinding.inflate(layoutInflater)
         setContentView(binding.root)
         supportActionBar?.setDisplayHomeAsUpEnabled(true)
@@ -109,7 +110,7 @@ class AddSongActivity : AppCompatActivity() {
         for ((_, file) in cached) showChordImage(decode(file))
         for ((url, _) in missing.distinctBy { (_, file) -> file }) {
             val file = try {
-                downloadChord(url, directory, cacheDir)
+                downloadChord(url, directory)
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {
@@ -182,7 +183,7 @@ class AddSongActivity : AppCompatActivity() {
 
     override fun onDestroy() {
         loadJob?.cancel()
-        fiveLadPage.close()
+        if (::fiveLadPage.isInitialized) fiveLadPage.close()
         super.onDestroy()
     }
 

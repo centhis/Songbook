@@ -10,7 +10,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import ru.centhis.songbook.data.LibraryLocation
 
-/** Keep an ongoing copy across rotations without retaining the settings screen. */
+/** Keep folder selection across rotations without retaining the settings screen. */
 internal class FolderViewModel : ViewModel() {
     private val pending = MutableStateFlow<Deferred<Unit>?>(null)
     val selection = pending.asStateFlow()

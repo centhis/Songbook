@@ -6,6 +6,7 @@ import android.net.Uri
 import android.provider.DocumentsContract
 import android.util.Log
 import java.io.IOException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 internal object LibraryLocation {
@@ -20,7 +21,20 @@ internal object LibraryLocation {
         .replaceFirst("primary:", "Внутренняя память / ").replace(":", " / ")
 
     fun root(context: Context): LibraryFile = selected(context)?.let { TreeFile(context.contentResolver, it) }
-        ?: PrivateFile(context.filesDir)
+        ?: throw IOException("Library folder has not been selected")
+
+    suspend fun available(context: Context): Boolean = withContext(Dispatchers.IO) {
+        val tree = selected(context) ?: return@withContext false
+        val resolver = context.contentResolver
+        try {
+            resolver.persistedUriPermissions.any { it.uri == tree && it.isReadPermission && it.isWritePermission } &&
+                TreeFile(resolver, tree).canAccessRoot()
+        } catch (_: IOException) {
+            false
+        } catch (_: SecurityException) {
+            false
+        }
+    }
 
     private fun release(context: Context, tree: Uri) {
         try {
@@ -42,14 +56,9 @@ internal object LibraryLocation {
             val target = TreeFile(resolver, tree)
             val destination = SongLibrary(target)
             destination.prepare()
-            if (previous == null) SongLibrary(context.filesDir).copyTo(destination)
             val prefs = preferences(context)
             val edit = prefs.edit().putString(KEY, tree.toString())
                 .remove(SettingsContract.CURRENT_AUTHOR).remove(SettingsContract.CURRENT_SOURCE)
-            if (previous == null) {
-                edit.putString(destination.queueKey, prefs.getString(SettingsContract.SONGS_TO_DELETE, ""))
-                    .remove(SettingsContract.SONGS_TO_DELETE)
-            }
             if (!edit.commit()) throw IOException("Cannot persist selection")
         } catch (error: Exception) {
             if (previous != tree) release(context, tree)

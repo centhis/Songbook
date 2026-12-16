@@ -7,10 +7,11 @@ import org.junit.Test
 import org.junit.rules.TemporaryFolder
 
 class SongLibraryTest {
+    private fun library(root: java.io.File) = SongLibrary(TestFile(root))
     @get:Rule val temp = TemporaryFolder()
 
     @Test fun catalogPreservesOrderingAndArtistAvailability() = runBlocking {
-        val library = SongLibrary(temp.root)
+        val library = library(temp.root)
         assertTrue(library.artists().isEmpty())
         val first = temp.newFolder("songs", "Bravo", "One")
         first.resolve("text.txt").writeText("Am")
@@ -30,7 +31,7 @@ class SongLibraryTest {
     }
 
     @Test fun importKeepsLineBreaksAndStaysInsideTheLibrary() = runBlocking {
-        val library = SongLibrary(temp.root)
+        val library = library(temp.root)
         val directory = library.importSong("AC/DC", "Song", "Am\nline\n")
         assertEquals(temp.root.resolve("songs/ACDC/Song"), java.io.File(directory.path))
         assertEquals("Am\nline\n\n", directory.resolve("text.txt").readText())
@@ -38,43 +39,39 @@ class SongLibraryTest {
             .exceptionOrNull() is IllegalArgumentException)
     }
 
-    @Test fun migrationCopiesOnlyLibraryFoldersAndCanResume() = runBlocking<Unit> {
-        val original = SongLibrary(temp.newFolder("private"))
-        val target = SongLibrary(temp.newFolder("selected"))
-        original.root.resolve("profileInstalled").writeText("private")
-        original.importSong("Band", "One", "Am")
-        original.chords.mkdirs()
-        original.chords.resolve("Am.gif").writeText("chord")
+    @Test fun prepareUsesOnlySelectedLibraryAndPreservesExistingFiles() = runBlocking {
+        val other = library(temp.newFolder("other"))
+        val target = library(temp.newFolder("selected"))
+        other.importSong("Band", "One", "Am")
+        other.chords.mkdirs()
+        other.chords.resolve("Am.gif").writeText("chord")
+        target.importSong("Band", "One", "Dm")
         target.root.resolve("notes.txt").writeText("unrelated")
         target.prepare()
-        original.copyTo(target)
-        original.copyTo(target)
-        assertEquals("Am\n", target.songs.descendant("Band/One/text.txt").readText())
-        assertEquals("chord", target.chords.resolve("Am.gif").readText())
-        assertFalse(target.root.resolve("profileInstalled").exists())
+        target.prepare()
+        assertEquals("Dm\n", target.songs.descendant("Band/One/text.txt").readText())
+        assertTrue(target.chords.children().isEmpty())
         assertEquals("unrelated", target.root.resolve("notes.txt").readText())
-        assertEquals(2, target.files().count())
+        assertEquals(1, target.files().count())
         assertNull(target.managedFile("notes.txt"))
         assertNull(target.managedFile("songs/../notes.txt"))
-        assertThrows(IllegalArgumentException::class.java) { target.file(originalItem(original)) }
+        val artist = other.artists().single()
+        assertThrows(IllegalArgumentException::class.java) { target.file(artist) }
+        Unit
     }
 
-    private fun originalItem(library: SongLibrary) = Item("Band", library.songs.resolve("Band").path, "folder")
-
-    @Test fun conflictKeepsBothCopies() = runBlocking {
-        val original = SongLibrary(temp.newFolder("private"))
-        val target = SongLibrary(temp.newFolder("selected"))
-        original.importSong("Band", "One", "Am")
-        original.importSong("Other", "Two", "Em")
-        target.importSong("Band", "One", "Dm")
-        assertThrows(LibraryConflict::class.java) { original.copyTo(target) }
-        assertEquals("Am\n", original.songs.descendant("Band/One/text.txt").readText())
-        assertFalse(target.songs.resolve("Other").exists())
-        assertEquals("Dm\n", target.songs.descendant("Band/One/text.txt").readText())
+    @Test fun emptyFolderStaysEmptyWhenAnotherCollectionExists() = runBlocking {
+        val other = library(temp.newFolder("other"))
+        other.importSong("Band", "One", "Am")
+        val target = library(temp.newFolder("selected"))
+        target.prepare()
+        assertTrue(target.artists().isEmpty())
+        assertTrue(target.files().none())
+        assertEquals("Am\n", other.songs.descendant("Band/One/text.txt").readText())
     }
 
     @Test fun failedWriteLeavesCurrentTextIntact() {
-        val file = SongLibrary(temp.root).root.resolve("existing.txt")
+        val file = library(temp.root).root.resolve("existing.txt")
         file.writeText("before")
         assertThrows(java.io.IOException::class.java) {
             file.write { it.write(1); throw java.io.IOException("interrupted") }

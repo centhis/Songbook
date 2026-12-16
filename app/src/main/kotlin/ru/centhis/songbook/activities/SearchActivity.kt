@@ -33,6 +33,7 @@ class SearchActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (!requireLibrary()) return
         binding = ActivitySearchBinding.inflate(layoutInflater)
         setContentView(binding.root)
         supportActionBar?.setDisplayHomeAsUpEnabled(true)
@@ -118,7 +119,7 @@ class SearchActivity : AppCompatActivity() {
 
     override fun onDestroy() {
         searchJob?.cancel()
-        fiveLadPage.close()
+        if (::fiveLadPage.isInitialized) fiveLadPage.close()
         super.onDestroy()
     }
 

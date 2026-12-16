@@ -10,6 +10,7 @@ import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.appcompat.app.AlertDialog
+import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
@@ -18,13 +19,32 @@ import java.io.IOException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import ru.centhis.songbook.R
-import ru.centhis.songbook.data.LibraryConflict
 import ru.centhis.songbook.data.LibraryLocation
 import ru.centhis.songbook.data.SettingsContract
 import ru.centhis.songbook.databinding.ActivitySettingsBinding
 import ru.centhis.songbook.dropbox.DbxUtil
 import ru.centhis.songbook.dropbox.DropboxActivity
 import ru.centhis.songbook.dropbox.DropboxClientFactory
+
+internal fun AppCompatActivity.openFolderSettings() {
+    if (isFinishing) return
+    startActivity(Intent(this, SettingsActivity::class.java)
+        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
+    finish()
+}
+
+internal fun AppCompatActivity.requireLibrary(): Boolean {
+    if (LibraryLocation.selected(this) == null) {
+        openFolderSettings()
+        return false
+    }
+    lifecycleScope.launch {
+        repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            if (!LibraryLocation.available(this@requireLibrary)) openFolderSettings()
+        }
+    }
+    return true
+}
 
 class SettingsActivity : DropboxActivity() {
     private val folder by viewModels<FolderViewModel>()
@@ -35,7 +55,7 @@ class SettingsActivity : DropboxActivity() {
         super.onCreate(savedInstanceState)
         binding = ActivitySettingsBinding.inflate(layoutInflater)
         setContentView(binding.root)
-        supportActionBar?.setDisplayHomeAsUpEnabled(true)
+        supportActionBar?.setDisplayHomeAsUpEnabled(!isTaskRoot)
         prefs = getSharedPreferences(SettingsContract.APP_NAME, MODE_PRIVATE)
 
         binding.dbxButton.setOnClickListener {
@@ -53,8 +73,20 @@ class SettingsActivity : DropboxActivity() {
             prefs.edit().putBoolean(SettingsContract.SHOW_CHORDS, isChecked).apply()
         }
         val tree = LibraryLocation.selected(this)
-        binding.settingsPathTV.text = tree?.let(LibraryLocation::label) ?: getString(R.string.folder_private)
-        binding.folderPolicy.setText(if (tree == null) R.string.folder_first else R.string.folder_switch)
+        binding.settingsPathTV.text = tree?.let(LibraryLocation::label) ?: getString(R.string.folder_not_selected)
+        binding.dbxButton.isEnabled = false
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.RESUMED) {
+                binding.dbxButton.isEnabled = false
+                val available = LibraryLocation.available(this@SettingsActivity)
+                binding.dbxButton.isEnabled = available
+                binding.folderPolicy.setText(when {
+                    tree == null -> R.string.folder_first
+                    available -> R.string.folder_switch
+                    else -> R.string.folder_retry
+                })
+            }
+        }
         binding.chooseFolder.setOnClickListener { chooseFolder.launch(tree) }
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
@@ -82,9 +114,7 @@ class SettingsActivity : DropboxActivity() {
         } catch (error: Exception) {
             folder.consumed()
             Log.e("Library", "Cannot open folder", error)
-            val message = if (error is LibraryConflict) getString(R.string.folder_conflict, error.relativePath)
-                else getString(R.string.folder_failed)
-            AlertDialog.Builder(this@SettingsActivity).setMessage(message)
+            AlertDialog.Builder(this@SettingsActivity).setMessage(R.string.folder_failed)
                 .setPositiveButton(android.R.string.ok, null).show()
         } finally {
             dialog.dismiss()
@@ -168,6 +198,11 @@ class SettingsActivity : DropboxActivity() {
         lifecycleScope.launch {
             val dialog = showLoadingDialog()
             try {
+                if (!LibraryLocation.available(this@SettingsActivity)) {
+                    binding.dbxButton.isEnabled = false
+                    binding.folderPolicy.setText(R.string.folder_retry)
+                    return@launch
+                }
                 DbxUtil.syncFiles(this@SettingsActivity, prefs).await()
             } catch (error: IOException) {
                 Toast.makeText(this@SettingsActivity, R.string.folder_error, Toast.LENGTH_LONG).show()

@@ -30,6 +30,7 @@ class EditTextActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (!requireLibrary()) return
         binding = ActivityEditTextBinding.inflate(layoutInflater)
         setContentView(binding.root)
 

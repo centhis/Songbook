@@ -22,6 +22,7 @@ class SettingsSongActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (!requireLibrary()) return
         val binding = ActivitySettingsSongBinding.inflate(layoutInflater)
         setContentView(binding.root)
 

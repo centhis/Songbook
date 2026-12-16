@@ -279,7 +279,15 @@ class TextSongActivity : AppCompatActivity() {
             source = directory?.path.orEmpty(),
             type = "folder",
         )
-        return Intent(this, ListSongActivity::class.java).putExtra("item", author)
+        return Intent(this, ListSongActivity::class.java)
+            .putExtra("item", author)
+            .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP)
+            .apply {
+                // A song imported through search may belong to a different artist.
+                if (author.source == preferences.getString(SettingsContract.CURRENT_SOURCE, null)) {
+                    addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                }
+            }
     }
 
     private fun confirmDelete() {
@@ -291,7 +299,7 @@ class TextSongActivity : AppCompatActivity() {
                 lifecycleScope.launch {
                     try {
                         val authorRemoved = library.delete(item, preferences)
-                        leave(if (authorRemoved) Intent(this@TextSongActivity, MainActivity::class.java) else authorIntent())
+                        leave(if (authorRemoved) artistsIntent() else authorIntent())
                     } catch (error: IOException) {
                         Log.e(TAG, "Can't delete song", error)
                     }

@@ -18,6 +18,11 @@ class ItemAdapter(
     override fun areItemsTheSame(oldItem: Item, newItem: Item) = oldItem.source == newItem.source
     override fun areContentsTheSame(oldItem: Item, newItem: Item) = oldItem == newItem
 }) {
+    init {
+        // The first layout can run before the document provider returns the catalog.
+        stateRestorationPolicy = StateRestorationPolicy.PREVENT_WHEN_EMPTY
+    }
+
     class Holder(val binding: ListItemBinding) : RecyclerView.ViewHolder(binding.root)
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int) =

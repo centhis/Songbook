@@ -28,6 +28,9 @@ import ru.centhis.songbook.data.SettingsContract
 import ru.centhis.songbook.data.SongLibrary
 import ru.centhis.songbook.databinding.ActivityCatalogBinding
 
+internal fun AppCompatActivity.artistsIntent() = Intent(this, MainActivity::class.java)
+    .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+
 class MainActivity : CatalogActivity()
 
 class ListSongActivity : CatalogActivity() {
@@ -102,6 +105,7 @@ sealed class CatalogActivity : AppCompatActivity() {
 
     override fun onOptionsItemSelected(item: MenuItem): Boolean {
         when (item.itemId) {
+            android.R.id.home -> startActivity(artistsIntent())
             R.id.action_settings -> startActivity(Intent(this, SettingsActivity::class.java))
             R.id.find_AmDm -> search(SettingsContract.FIND_AMDM)
             R.id.find_5lad -> search(SettingsContract.FIND_5LAD)
@@ -150,7 +154,7 @@ sealed class CatalogActivity : AppCompatActivity() {
                 lifecycleScope.launch {
                     try {
                         val empty = catalog.delete(item, prefs)
-                        if (empty && !deletingArtist) startActivity(Intent(this@CatalogActivity, MainActivity::class.java))
+                        if (empty && !deletingArtist) startActivity(artistsIntent())
                         else catalog.refresh()
                     } catch (e: IOException) {
                         Log.e("Catalog", "Cannot delete item", e)

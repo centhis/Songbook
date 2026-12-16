@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="catalog_mp3" translatable="false">MP3</string>
+    <string name="catalog_badge_available">%1$s: есть</string>
+    <string name="catalog_badge_unavailable">%1$s: нет</string>
+    <string name="catalog_song_text">Текст песни</string>
+</resources>

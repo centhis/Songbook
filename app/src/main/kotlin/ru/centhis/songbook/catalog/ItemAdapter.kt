@@ -1,8 +1,5 @@
 package ru.centhis.songbook.catalog
 
-import ru.centhis.songbook.data.Item
-
-import android.graphics.Typeface
 import android.view.ContextMenu
 import android.view.LayoutInflater
 import android.view.ViewGroup
@@ -11,6 +8,7 @@ import androidx.recyclerview.widget.DiffUtil
 import androidx.recyclerview.widget.ListAdapter
 import androidx.recyclerview.widget.RecyclerView
 import ru.centhis.songbook.R
+import ru.centhis.songbook.data.Item
 import ru.centhis.songbook.databinding.ListItemBinding
 
 class ItemAdapter(
@@ -28,18 +26,21 @@ class ItemAdapter(
     override fun onBindViewHolder(holder: Holder, position: Int) = with(holder.binding) {
         val item = getItem(position)
         name.text = item.name
-        itemMp3TV.setBackgroundResource(if (item.isMp3) R.color.white else R.color.yellow)
-        itemMp3TV.setTypeface(null, if (item.isMp3) Typeface.BOLD else Typeface.NORMAL)
-        itemGuitarTV.showInstrument(item.isGuitar)
-        itemUkuleleTV.showInstrument(item.isUkulele)
+        itemMp3TV.showAvailability(item.isMp3)
+        itemGuitarTV.showAvailability(item.isGuitar)
+        itemUkuleleTV.showAvailability(item.isUkulele)
         root.setOnClickListener { open(item) }
-        name.setOnClickListener { open(item) }
         root.setOnCreateContextMenuListener { contextMenu, _, _ -> menu(contextMenu, item) }
-        name.setOnLongClickListener { root.showContextMenu() }
     }
 
-    private fun TextView.showInstrument(present: Boolean) {
-        setTextColor(context.getColor(if (present) R.color.black else R.color.gray))
-        setTypeface(null, if (present) Typeface.BOLD else Typeface.NORMAL)
+    private fun TextView.showAvailability(available: Boolean) {
+        setBackgroundResource(if (available) R.drawable.catalog_badge_available else R.drawable.catalog_badge_unavailable)
+        setTextColor(context.getColor(if (available) R.color.sb_accent else R.color.sb_muted))
+        setCompoundDrawablesRelativeWithIntrinsicBounds(
+            if (available) R.drawable.catalog_check else R.drawable.catalog_minus,
+            0, 0, 0
+        )
+        val description = if (available) R.string.catalog_badge_available else R.string.catalog_badge_unavailable
+        contentDescription = context.getString(description, text)
     }
 }

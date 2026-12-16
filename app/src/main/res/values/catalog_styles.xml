@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="CatalogSearchField">
+        <item name="android:background">@drawable/sb_field</item>
+        <item name="android:drawablePadding">12dp</item>
+        <item name="android:drawableStart">@drawable/catalog_search</item>
+        <item name="android:gravity">center_vertical|start</item>
+        <item name="android:inputType">text</item>
+        <item name="android:minHeight">52dp</item>
+        <item name="android:paddingHorizontal">16dp</item>
+        <item name="android:paddingVertical">10dp</item>
+        <item name="android:singleLine">true</item>
+        <item name="android:textColor">@color/sb_text</item>
+        <item name="android:textColorHint">@color/sb_muted</item>
+        <item name="android:textSize">16sp</item>
+    </style>
+
+    <style name="CatalogBadge">
+        <item name="android:drawablePadding">4dp</item>
+        <item name="android:fontFamily">sans-serif-medium</item>
+        <item name="android:gravity">center_vertical</item>
+        <item name="android:minHeight">26dp</item>
+        <item name="android:paddingHorizontal">7dp</item>
+        <item name="android:paddingVertical">2dp</item>
+        <item name="android:textSize">12sp</item>
+    </style>
+</resources>

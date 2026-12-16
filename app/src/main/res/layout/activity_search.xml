@@ -1,58 +1,59 @@
 <?xml version="1.0" encoding="utf-8"?>
-<LinearLayout
-    xmlns:android="http://schemas.android.com/apk/res/android"
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
+    android:focusableInTouchMode="true"
     android:orientation="vertical"
     tools:context=".activities.SearchActivity">
+
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:weightSum="3"
-        android:layout_margin="8dp">
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="match_parent"
+        android:layout_marginHorizontal="16dp"
+        android:layout_marginTop="8dp"
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
+
+        <EditText
+            android:importantForAutofill="no"
+            android:id="@+id/searchET"
+            style="@style/CatalogSearchField"
+            android:hint="@string/search_name"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
             android:layout_weight="1"
-            android:orientation="vertical"
-            android:layout_gravity="center">
-            <EditText
-                android:id="@+id/searchET"
-                android:layout_width="match_parent"
-                android:layout_height="match_parent"
-                android:hint="@string/search_name"
-                android:layout_marginEnd="20dp"
-                android:textSize="16sp"
-                android:gravity="center"
-                />
-        </LinearLayout>
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="match_parent"
-            android:layout_weight="2"
-            android:gravity="center"
-            android:orientation="vertical">
-            <Button
-                android:id="@+id/searchBTN"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="@string/find" />
-        </LinearLayout>
+            android:imeOptions="actionDone" />
+
+        <androidx.appcompat.widget.AppCompatButton
+            android:id="@+id/searchBTN"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="8dp"
+            android:background="@drawable/sb_button"
+            android:minHeight="52dp"
+            android:paddingHorizontal="16dp"
+            android:text="@string/find"
+            android:textAllCaps="false"
+            android:textColor="@color/sb_on_accent"
+            app:backgroundTint="@null" />
     </LinearLayout>
-    <LinearLayout
+
+    <androidx.recyclerview.widget.RecyclerView
+        android:id="@+id/search_list"
         android:layout_width="match_parent"
-        android:layout_height="match_parent"
-        android:background="@color/cardview_dark_background">
-        <androidx.recyclerview.widget.RecyclerView
-            android:layout_width="match_parent"
-            android:layout_height="match_parent"
-            android:id="@+id/search_list"
-            app:layoutManager="androidx.recyclerview.widget.LinearLayoutManager"/>
-    </LinearLayout>
+        android:layout_height="0dp"
+        android:layout_marginTop="16dp"
+        android:layout_weight="1"
+        android:clipToPadding="false"
+        android:paddingHorizontal="16dp"
+        android:paddingBottom="16dp"
+        app:layoutManager="androidx.recyclerview.widget.LinearLayoutManager" />
+
     <WebView
+        android:id="@+id/searchWV"
         android:layout_width="0dp"
         android:layout_height="0dp"
-        android:id="@+id/searchWV"/>
+        android:importantForAccessibility="noHideDescendants" />
 </LinearLayout>

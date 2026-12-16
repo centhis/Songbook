@@ -1,0 +1,37 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    style="@style/SettingsCard"
+    android:layout_marginTop="16dp"
+    android:orientation="vertical">
+
+    <TextView
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:text="@string/theme_title"
+        android:textAppearance="@style/SettingsHeading" />
+
+    <RadioGroup
+        android:id="@+id/mode"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="16dp"
+        android:background="@drawable/sb_field"
+        android:orientation="horizontal"
+        android:padding="4dp">
+
+        <androidx.appcompat.widget.AppCompatRadioButton
+            android:id="@+id/systemTheme"
+            style="@style/SongbookMode"
+            android:layout_weight="1.2"
+            android:text="@string/theme_system" />
+
+        <androidx.appcompat.widget.AppCompatRadioButton
+            android:id="@+id/lightTheme"
+            style="@style/SongbookMode"
+            android:text="@string/theme_light" />
+
+        <androidx.appcompat.widget.AppCompatRadioButton
+            android:id="@+id/darkTheme"
+            style="@style/SongbookMode"
+            android:text="@string/theme_dark" />
+    </RadioGroup>
+</LinearLayout>

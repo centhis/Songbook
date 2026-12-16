@@ -5,87 +5,154 @@
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     tools:context=".activities.TextSongActivity">
-    <LinearLayout
+
+    <HorizontalScrollView
         android:id="@+id/controlPanel"
-        android:layout_width="match_parent"
+        android:layout_width="0dp"
         android:layout_height="wrap_content"
-        app:layout_constraintTop_toTopOf="parent"
-        app:layout_constraintStart_toStartOf="parent"
+        android:fillViewport="true"
+        android:scrollbars="none"
         app:layout_constraintEnd_toEndOf="parent"
-        app:layout_constraintBottom_toTopOf="@+id/textScrollView"
-        android:gravity="end">
-        <ImageButton
-            android:id="@+id/playBtn"
-            android:layout_width="50dp"
-            android:layout_height="match_parent"
-            android:layout_weight="3"
-            app:srcCompat="@drawable/ic_baseline_play_arrow_24" />
-        <ImageButton
-            android:id="@+id/decreaseToneBtn"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toTopOf="parent">
+
+        <LinearLayout
             android:layout_width="wrap_content"
-            android:layout_height="match_parent"
-            android:layout_weight="1"
-            app:srcCompat="@drawable/ic_baseline_keyboard_arrow_down_24" />
-        <ImageButton
-            android:id="@+id/increaseToneBtn"
-            android:layout_width="wrap_content"
-            android:layout_height="match_parent"
-            android:layout_weight="1"
-            app:srcCompat="@drawable/ic_baseline_keyboard_arrow_up_24" />
-        <ImageButton
-            android:id="@+id/fsDownBtn"
-            android:layout_width="wrap_content"
-            android:layout_height="match_parent"
-            android:layout_weight="1"
-            app:srcCompat="@drawable/decrease_font_24" />
-        <ImageButton
-            android:id="@+id/fsUpBtn"
-            android:layout_width="wrap_content"
-            android:layout_height="match_parent"
-            android:layout_weight="1"
-            app:srcCompat="@drawable/increase_font_24" />
-        <ImageButton
-            android:id="@+id/scrollBtn"
-            android:layout_width="wrap_content"
-            android:layout_height="match_parent"
-            android:layout_weight="3"
-            app:srcCompat="@drawable/ic_baseline_arrow_downward_24" />
-    </LinearLayout>
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingHorizontal="@dimen/reader_control_inset"
+            android:paddingTop="8dp">
+
+            <ImageButton
+                android:id="@+id/playBtn"
+                style="@style/ReaderImageButton"
+                android:layout_marginEnd="@dimen/reader_control_gap"
+                android:layout_weight="1"
+                android:background="@drawable/reader_play_background"
+                android:contentDescription="@string/reader_play"
+                android:enabled="false"
+                android:tooltipText="@string/reader_play"
+                app:srcCompat="@drawable/ic_baseline_play_arrow_24"
+                app:tint="@color/reader_play_tint" />
+
+            <LinearLayout
+                android:layout_width="97dp"
+                android:layout_height="50dp"
+                android:layout_marginEnd="@dimen/reader_control_gap"
+                android:background="@drawable/sb_field"
+                android:clipToOutline="true"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <ImageButton
+                    android:id="@+id/decreaseToneBtn"
+                    style="@style/ReaderImageButton"
+                    android:layout_weight="1"
+                    android:contentDescription="@string/reader_tone_down"
+                    android:tooltipText="@string/reader_tone_down"
+                    app:srcCompat="@drawable/ic_baseline_keyboard_arrow_down_24"
+                    app:tint="@color/reader_control_tint" />
+
+                <View style="@style/ReaderControlDivider" />
+
+                <ImageButton
+                    android:id="@+id/increaseToneBtn"
+                    style="@style/ReaderImageButton"
+                    android:layout_weight="1"
+                    android:contentDescription="@string/reader_tone_up"
+                    android:tooltipText="@string/reader_tone_up"
+                    app:srcCompat="@drawable/ic_baseline_keyboard_arrow_up_24"
+                    app:tint="@color/reader_control_tint" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:layout_width="97dp"
+                android:layout_height="50dp"
+                android:layout_marginEnd="@dimen/reader_control_gap"
+                android:background="@drawable/sb_field"
+                android:clipToOutline="true"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <ImageButton
+                    android:id="@+id/fsDownBtn"
+                    style="@style/ReaderImageButton"
+                    android:layout_weight="1"
+                    android:contentDescription="@string/reader_text_smaller"
+                    android:tooltipText="@string/reader_text_smaller"
+                    app:srcCompat="@drawable/decrease_font_24"
+                    app:tint="@color/reader_control_tint" />
+
+                <View style="@style/ReaderControlDivider" />
+
+                <ImageButton
+                    android:id="@+id/fsUpBtn"
+                    style="@style/ReaderImageButton"
+                    android:layout_weight="1"
+                    android:contentDescription="@string/reader_text_larger"
+                    android:tooltipText="@string/reader_text_larger"
+                    app:srcCompat="@drawable/increase_font_24"
+                    app:tint="@color/reader_control_tint" />
+            </LinearLayout>
+
+            <ImageButton
+                android:id="@+id/scrollBtn"
+                style="@style/ReaderImageButton"
+                android:layout_weight="1"
+                android:background="@drawable/sb_stepper"
+                android:contentDescription="@string/reader_scroll"
+                android:enabled="false"
+                android:tooltipText="@string/reader_scroll"
+                app:srcCompat="@drawable/reader_scroll"
+                app:tint="@color/reader_control_tint" />
+        </LinearLayout>
+    </HorizontalScrollView>
+
     <ScrollView
         android:id="@+id/textScrollView"
-        android:layout_width="match_parent"
+        android:layout_width="0dp"
         android:layout_height="0dp"
-        android:layout_marginStart="5dp"
-        android:layout_marginTop="5dp"
-        android:layout_marginEnd="5dp"
-        android:layout_marginBottom="5dp"
         app:layout_constraintBottom_toTopOf="@+id/textChordsSV"
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintStart_toStartOf="parent"
-        app:layout_constraintTop_toBottomOf="@+id/controlPanel">
+        app:layout_constraintTop_toBottomOf="@id/controlPanel">
+
         <LinearLayout
             android:id="@+id/textSongLayout"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:orientation="vertical" />
+            android:orientation="vertical"
+            android:paddingHorizontal="20dp"
+            android:paddingTop="32dp"
+            android:paddingBottom="16dp" />
     </ScrollView>
+
     <HorizontalScrollView
         android:id="@+id/textChordsSV"
-        android:layout_width="wrap_content"
+        android:layout_width="0dp"
         android:layout_height="wrap_content"
-        app:layout_constraintTop_toBottomOf="@id/textScrollView"
+        android:layout_marginHorizontal="@dimen/reader_control_inset"
+        android:layout_marginBottom="16dp"
+        android:background="@drawable/sb_card"
+        android:clipToOutline="true"
+        android:fillViewport="true"
+        android:scrollbarStyle="insideOverlay"
+        android:scrollbars="horizontal"
+        android:visibility="gone"
         app:layout_constraintBottom_toBottomOf="parent"
-        app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintEnd_toEndOf="parent"
-        android:scrollbars="horizontal">
+        app:layout_constraintStart_toStartOf="parent"
+        tools:visibility="visible">
+
         <LinearLayout
             android:id="@+id/textChordsLL"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
+            android:gravity="center"
             android:orientation="horizontal"
-            android:layout_marginBottom="5dp"
-            android:layout_marginStart="5dp"
-            android:layout_marginEnd="5dp">
-        </LinearLayout>
+            android:paddingHorizontal="8dp"
+            android:paddingTop="10dp"
+            android:paddingBottom="16dp" />
     </HorizontalScrollView>
 </androidx.constraintlayout.widget.ConstraintLayout>

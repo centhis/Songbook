@@ -1,217 +1,196 @@
 <?xml version="1.0" encoding="utf-8"?>
-<ScrollView
-    xmlns:android="http://schemas.android.com/apk/res/android"
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:fillViewport="true"
     tools:context=".activities.SettingsActivity">
-    <LinearLayout
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:orientation="vertical">
+
+    <LinearLayout style="@style/SettingsContent">
+
         <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:orientation="vertical"
-            android:padding="16dp">
+            style="@style/SettingsCard"
+            android:orientation="vertical">
+
             <TextView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
+                android:accessibilityHeading="true"
                 android:text="@string/folder_title"
-                android:textAppearance="?attr/textAppearanceHeadline6" />
+                android:textAppearance="@style/SettingsHeading" />
+
             <TextView
                 android:id="@+id/settingsPathTV"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="6dp"
+                android:layout_marginTop="8dp"
+                android:textAppearance="@style/SettingsDetail"
                 android:textIsSelectable="true"
-                android:textAppearance="?attr/textAppearanceBody1" />
-            <Button
+                tools:text="Внутренняя память / Documents/Songbook" />
+
+            <com.google.android.material.button.MaterialButton
                 android:id="@+id/chooseFolder"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginVertical="8dp"
+                android:layout_marginTop="16dp"
+                android:insetTop="0dp"
+                android:insetBottom="0dp"
+                android:minHeight="50dp"
                 android:text="@string/folder_action"
-                android:textAllCaps="false" />
-            <TextView
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:text="@string/folder_help" />
+                android:textSize="16sp" />
+
             <TextView
                 android:id="@+id/folderPolicy"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginVertical="8dp" />
+                android:layout_marginTop="12dp"
+                android:accessibilityLiveRegion="polite"
+                android:textAppearance="@style/SettingsDetail"
+                tools:text="@string/settings_folder_switch" />
+
+            <TextView
+                android:id="@+id/folderHelp"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:text="@string/folder_help"
+                android:textAppearance="@style/SettingsDetail"
+                android:visibility="gone" />
+
             <TextView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:text="@string/folder_structure" />
+                android:layout_marginTop="16dp"
+                android:fontFamily="sans-serif-medium"
+                android:text="@string/settings_folder_example"
+                android:textColor="@color/sb_text" />
         </LinearLayout>
-        <TextView
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:text="@string/dbx_text"
-            android:gravity="center"
-            android:textSize="20sp"/>
+
+        <include
+            android:id="@+id/themePicker"
+            layout="@layout/theme_picker" />
+
         <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:weightSum="3"
-            android:layout_margin="8dp">
+            style="@style/SettingsCard"
+            android:layout_marginTop="14dp"
+            android:gravity="center_vertical"
+            android:minHeight="100dp"
+            android:orientation="horizontal">
+
             <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="match_parent"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginEnd="12dp"
                 android:layout_weight="1"
-                android:orientation="vertical"
-                android:layout_gravity="center">
+                android:orientation="vertical">
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:accessibilityHeading="true"
+                    android:text="@string/settings_dropbox"
+                    android:textAppearance="@style/SettingsHeading" />
+
                 <TextView
                     android:id="@+id/dbxTextView"
                     android:layout_width="match_parent"
-                    android:layout_height="match_parent"
-                    android:text="@string/dbx_sync_never"
-                    android:layout_marginEnd="20dp"
-                    android:textSize="16sp"
-                    android:gravity="center"
-                    />
-            </LinearLayout>
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="match_parent"
-                android:layout_weight="2"
-                android:gravity="center"
-                android:orientation="vertical">
-                <Button
-                    android:id="@+id/dbxButton"
-                    android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="@string/dbx_button_login" />
+                    android:layout_marginTop="8dp"
+                    android:accessibilityLiveRegion="polite"
+                    android:text="@string/settings_dropbox_sync_never"
+                    android:textAppearance="@style/SettingsDetail" />
             </LinearLayout>
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/dbxButton"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:insetTop="0dp"
+                android:insetBottom="0dp"
+                android:maxWidth="156dp"
+                android:minWidth="94dp"
+                android:paddingHorizontal="12dp"
+                android:text="@string/settings_dropbox_login"
+                android:textColor="@color/settings_dropbox_text"
+                app:backgroundTint="@color/settings_dropbox_background"
+                app:elevation="0dp" />
         </LinearLayout>
-        <TextView
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:text="@string/songs_settings"
-            android:gravity="center"
-            android:textSize="20sp"/>
+
         <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:weightSum="4"
-            android:layout_margin="8dp">
-            <LinearLayout
+            style="@style/SettingsCard"
+            android:layout_marginTop="14dp"
+            android:orientation="vertical">
+
+            <TextView
                 android:layout_width="match_parent"
-                android:layout_height="match_parent"
-                android:layout_weight="2"
-                android:orientation="vertical"
-                android:layout_gravity="center">
+                android:layout_height="wrap_content"
+                android:accessibilityHeading="true"
+                android:text="@string/songs_settings"
+                android:textAppearance="@style/SettingsHeading" />
+
+            <LinearLayout style="@style/SettingsRow">
+
                 <TextView
-                    android:id="@+id/fontSizeTextView"
-                    android:layout_width="match_parent"
-                    android:layout_height="match_parent"
-                    android:text="@string/default_song_text_size"
-                    android:layout_marginEnd="20dp"
-                    android:textSize="16sp"
-                    android:gravity="center"
-                    />
+                    style="@style/SettingsRowLabel"
+                    android:text="@string/settings_font_size" />
+
+                <LinearLayout style="@style/SettingsStepper">
+
+                    <ImageButton
+                        android:id="@+id/fsSongDownBtn"
+                        style="@style/SettingsStep"
+                        android:contentDescription="@string/settings_font_size_decrease"
+                        android:src="@drawable/settings_remove_24" />
+
+                    <TextView
+                        android:id="@+id/fsSongTV"
+                        style="@style/SettingsValue"
+                        android:text="@string/font_size_default" />
+
+                    <ImageButton
+                        android:id="@+id/fsSongUpBtn"
+                        style="@style/SettingsStep"
+                        android:contentDescription="@string/settings_font_size_increase"
+                        android:src="@drawable/settings_add_24" />
+                </LinearLayout>
             </LinearLayout>
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="match_parent"
-                android:layout_weight="2"
-                android:gravity="center"
-                android:orientation="horizontal"
-                android:weightSum="3">
-                <ImageButton
-                    android:id="@+id/fsSongDownBtn"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:src="@drawable/ic_baseline_keyboard_arrow_down_24"
-                    android:layout_weight="1"/>
+
+            <View style="@style/SettingsDivider" />
+
+            <LinearLayout style="@style/SettingsRow">
+
                 <TextView
-                    android:id="@+id/fsSongTV"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="@string/font_size_default"
-                    android:textSize="20sp"
-                    android:layout_margin="2dp"
-                    android:layout_weight="1"
-                    android:singleLine="true"
-                    android:gravity="center"/>
-                <ImageButton
-                    android:id="@+id/fsSongUpBtn"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:src="@drawable/ic_baseline_keyboard_arrow_up_24"
-                    android:layout_weight="1"/>
+                    style="@style/SettingsRowLabel"
+                    android:text="@string/settings_countdown" />
+
+                <LinearLayout style="@style/SettingsStepper">
+
+                    <ImageButton
+                        android:id="@+id/defaultScrollCountDownDownBtn"
+                        style="@style/SettingsStep"
+                        android:contentDescription="@string/settings_countdown_decrease"
+                        android:src="@drawable/settings_remove_24" />
+
+                    <TextView
+                        android:id="@+id/defaultScrollCountDownTV"
+                        style="@style/SettingsValue"
+                        android:text="@string/countdown_default" />
+
+                    <ImageButton
+                        android:id="@+id/defaultScrollCountDownUpBtn"
+                        style="@style/SettingsStep"
+                        android:contentDescription="@string/settings_countdown_increase"
+                        android:src="@drawable/settings_add_24" />
+                </LinearLayout>
             </LinearLayout>
-        </LinearLayout>
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:weightSum="4"
-            android:layout_margin="8dp">
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="match_parent"
-                android:layout_weight="2"
-                android:orientation="vertical"
-                android:layout_gravity="center">
-                <TextView
-                    android:id="@+id/defaultScrollCountDownTextView"
-                    android:layout_width="match_parent"
-                    android:layout_height="match_parent"
-                    android:text="@string/song_scroll_count_down"
-                    android:layout_marginEnd="20dp"
-                    android:textSize="16sp"
-                    android:gravity="center"
-                    />
-            </LinearLayout>
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="match_parent"
-                android:layout_weight="2"
-                android:gravity="center"
-                android:orientation="horizontal"
-                android:weightSum="3">
-                <ImageButton
-                    android:id="@+id/defaultScrollCountDownDownBtn"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:src="@drawable/ic_baseline_keyboard_arrow_down_24"
-                    android:layout_weight="1"/>
-                <TextView
-                    android:id="@+id/defaultScrollCountDownTV"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="@string/countdown_default"
-                    android:textSize="20sp"
-                    android:layout_margin="2dp"
-                    android:layout_weight="1"
-                    android:singleLine="true"
-                    android:gravity="center"/>
-                <ImageButton
-                    android:id="@+id/defaultScrollCountDownUpBtn"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:src="@drawable/ic_baseline_keyboard_arrow_up_24"
-                    android:layout_weight="1"/>
-            </LinearLayout>
-        </LinearLayout>
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:weightSum="4"
-            android:layout_margin="8dp">
-            <androidx.appcompat.widget.SwitchCompat
-                android:layout_width="match_parent"
-                android:layout_height="match_parent"
-                android:text="@string/default_show_chord_text"
-                android:textSize="16sp"
-                android:textStyle="normal"
-                android:layout_margin="20dp"
-                android:id="@+id/defaultShowChordSwitch"/>
+
+            <View style="@style/SettingsDivider" />
+
+            <com.google.android.material.materialswitch.MaterialSwitch
+                android:id="@+id/defaultShowChordSwitch"
+                style="@style/SettingsSwitch"
+                android:text="@string/settings_chord_hints" />
         </LinearLayout>
     </LinearLayout>
 </ScrollView>

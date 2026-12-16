@@ -11,6 +11,8 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
+import androidx.appcompat.app.AppCompatDelegate
+import androidx.core.view.isVisible
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
@@ -59,12 +61,10 @@ class SettingsActivity : DropboxActivity() {
         prefs = getSharedPreferences(SettingsContract.APP_NAME, MODE_PRIVATE)
 
         binding.dbxButton.setOnClickListener {
-            when (binding.dbxButton.text) {
-                getString(R.string.dbx_button_login) ->
-                    startOAuth2Authentication(this, getString(R.string.APP_KEY), null)
-                getString(R.string.dbx_button_sync) -> syncFiles()
-            }
+            if (hasToken()) syncFiles()
+            else startOAuth2Authentication(this, getString(R.string.APP_KEY), null)
         }
+        bindTheme()
         bindSongFontSize()
         bindScrollCountdown()
 
@@ -80,9 +80,10 @@ class SettingsActivity : DropboxActivity() {
                 binding.dbxButton.isEnabled = false
                 val available = LibraryLocation.available(this@SettingsActivity)
                 binding.dbxButton.isEnabled = available
+                binding.folderHelp.isVisible = !available
                 binding.folderPolicy.setText(when {
                     tree == null -> R.string.folder_first
-                    available -> R.string.folder_switch
+                    available -> R.string.settings_folder_switch
                     else -> R.string.folder_retry
                 })
             }
@@ -118,6 +119,24 @@ class SettingsActivity : DropboxActivity() {
                 .setPositiveButton(android.R.string.ok, null).show()
         } finally {
             dialog.dismiss()
+        }
+    }
+
+    private fun bindTheme() = with(binding.themePicker) {
+        mode.check(when (AppCompatDelegate.getDefaultNightMode()) {
+            AppCompatDelegate.MODE_NIGHT_NO -> R.id.lightTheme
+            AppCompatDelegate.MODE_NIGHT_YES -> R.id.darkTheme
+            else -> R.id.systemTheme
+        })
+        mode.setOnCheckedChangeListener { _, checked ->
+            val selected = when (checked) {
+                R.id.lightTheme -> AppCompatDelegate.MODE_NIGHT_NO
+                R.id.darkTheme -> AppCompatDelegate.MODE_NIGHT_YES
+                R.id.systemTheme -> AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM
+                else -> return@setOnCheckedChangeListener
+            }
+            prefs.edit().putInt(SettingsContract.THEME_MODE, selected).apply()
+            AppCompatDelegate.setDefaultNightMode(selected)
         }
     }
 
@@ -173,11 +192,11 @@ class SettingsActivity : DropboxActivity() {
     override fun onResume() {
         super.onResume()
         if (hasToken()) {
-            binding.dbxButton.setText(R.string.dbx_button_sync)
+            binding.dbxButton.setText(R.string.settings_dropbox_sync)
             binding.dbxTextView.setText(R.string.loading)
             binding.dbxTextView.startAnimation(AnimationUtils.loadAnimation(this, R.anim.alpha))
         } else {
-            binding.dbxButton.setText(R.string.dbx_button_login)
+            binding.dbxButton.setText(R.string.settings_dropbox_login)
         }
     }
 

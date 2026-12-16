@@ -13,6 +13,7 @@ import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.IntentCompat
+import androidx.core.view.isVisible
 import androidx.lifecycle.lifecycleScope
 import java.io.IOException
 import java.util.Locale
@@ -125,10 +126,12 @@ class AddSongActivity : AppCompatActivity() {
         withContext(Dispatchers.IO) { file.inputStream().use { BitmapFactory.decodeStream(it) } }
 
     private fun showChordImage(bitmap: Bitmap?) {
+        if (bitmap == null) return
         val imageView = ImageView(this)
         val size = (60 * resources.displayMetrics.density).roundToInt()
         binding.searchChordsLL.addView(imageView, LinearLayout.LayoutParams(size, size))
         imageView.setImageBitmap(bitmap)
+        binding.chordsSV.isVisible = true
     }
 
     override fun onCreateOptionsMenu(menu: Menu): Boolean {

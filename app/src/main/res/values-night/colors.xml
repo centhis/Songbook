@@ -1,0 +1,12 @@
+<resources>
+    <color name="sb_bg">#111516</color>
+    <color name="sb_surface">#1D2325</color>
+    <color name="sb_control">#2A3234</color>
+    <color name="sb_text">#F5F5EF</color>
+    <color name="sb_muted">#B9C5C6</color>
+    <color name="sb_accent">#FFC16B</color>
+    <color name="sb_on_accent">#21180B</color>
+    <color name="sb_tint">#473622</color>
+    <color name="sb_border">#394345</color>
+    <bool name="sb_light_bars">false</bool>
+</resources>

@@ -1,19 +1,10 @@
 <resources>
     <string name="app_name">Songbook</string>
     <string name="APP_KEY">ur3hpiunbn4ycb5</string>
-    <string name="dbx_button_login">Login</string>
-    <string name="dbx_button_sync">Sync</string>
-    <string name="dbx_sync_never">Синхронизация не выполняляась</string>
-    <string name="dbx_text">DropBox</string>
     <string name="loading">Загрузка</string>
     <string name="settings">Настройки</string>
-    <string name="default_song_text_size">Размер шрифта в тексте песни по умочланию</string>
-    <string name="default_show_chord_text">Отображать подсказки для аккордов</string>
     <string name="songs_settings">Настройки песен</string>
     <string name="song_settings">Настройки песни</string>
-    <string name="song_text_size">Размер шрифта в тексте песни</string>
-    <string name="song_scroll_speed">Корректировка длительности песни, сек\n+ замедлить скроллинг\n- ускорить скроллинг</string>
-    <string name="song_scroll_count_down">Задержка перед скроллингом, сек</string>
     <string name="edit">Редактировать</string>
     <string name="save_question">Сохранить?</string>
     <string name="yes">Да</string>
@@ -38,7 +29,7 @@
     <string name="add_ukulele_version">Добавить Укулеле версию</string>
     <string name="edit_ukulele_version">Редактировать Укулеле версию</string>
     <string name="guitar">Гитара</string>
-    <string name="ukulele">Укулуеле</string>
+    <string name="ukulele">Укулеле</string>
     <string name="switch_ukulele">Укулеле</string>
     <string name="font_size_default" translatable="false">20</string>
     <string name="countdown_default" translatable="false">10</string>
@@ -47,14 +38,13 @@
     <string name="folder_not_selected">Папка не выбрана</string>
     <string name="folder_action">Выбрать или создать папку</string>
     <string name="folder_help">Выберите отдельную папку на телефоне. Чтобы создать новую, нажмите значок папки с плюсом или «Создать папку» в меню системного окна.</string>
-    <string name="folder_structure">Для USB используйте режим «Передача файлов». Путь к песне внутри папки библиотеки — songs/Исполнитель/Песня/text.txt.</string>
     <string name="folder_first">Песни и схемы аккордов хранятся только в выбранной папке.</string>
-    <string name="folder_switch">Смена папки откроет другую библиотеку. Файлы останутся на прежнем месте.</string>
     <string name="folder_error">Папка или файл недоступны. Проверьте доступ к папке в настройках.</string>
     <string name="folder_retry">Папка недоступна. Выберите папку библиотеки.</string>
     <string name="folder_failed">Не удалось подключить папку. Выберите локальную папку с правом записи и проверьте свободное место.</string>
     <string name="folder_ok">Библиотека подключена</string>
-    <string name="mp3_label" translatable="false">mp3</string>
-    <string name="guitar_label" translatable="false">guitar</string>
-    <string name="ukulele_label" translatable="false">ukulele</string>
+    <string name="theme_title">Тема оформления</string>
+    <string name="theme_system">Системная</string>
+    <string name="theme_light">Светлая</string>
+    <string name="theme_dark">Тёмная</string>
 </resources>

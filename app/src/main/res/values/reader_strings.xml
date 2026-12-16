@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="reader_play">Воспроизвести</string>
+    <string name="reader_stop">Остановить воспроизведение</string>
+    <string name="reader_scroll">Автопрокрутка</string>
+    <string name="reader_tone_down">Понизить тональность</string>
+    <string name="reader_tone_up">Повысить тональность</string>
+    <string name="reader_tone_shift">Сдвиг в полутонах %1$+d</string>
+    <string name="reader_text_smaller">Уменьшить размер текста</string>
+    <string name="reader_text_larger">Увеличить размер текста</string>
+    <string name="reader_chord_diagram">Схема аккорда %1$s</string>
+</resources>

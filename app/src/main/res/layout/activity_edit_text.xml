@@ -1,12 +1,32 @@
 <?xml version="1.0" encoding="utf-8"?>
-<HorizontalScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
-    android:layout_height="match_parent">
-    <EditText
-        android:id="@+id/songTextET"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:inputType="text|textMultiLine"
-        android:typeface="monospace"
-        android:scrollbars="vertical" />
-</HorizontalScrollView>
+    android:layout_height="match_parent"
+    android:orientation="vertical"
+    android:paddingHorizontal="16dp"
+    android:paddingVertical="8dp">
+
+    <HorizontalScrollView
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:background="@drawable/sb_field"
+        android:clipToOutline="true"
+        android:fillViewport="true">
+
+        <EditText
+            android:importantForAutofill="no"
+            android:id="@+id/songTextET"
+            android:layout_width="wrap_content"
+            android:layout_height="match_parent"
+            android:background="@null"
+            android:fontFamily="monospace"
+            android:gravity="top|start"
+            android:hint="@string/catalog_song_text"
+            android:inputType="text|textMultiLine"
+            android:padding="16dp"
+            android:scrollbars="vertical"
+            android:textColor="@color/sb_text"
+            android:textColorHint="@color/sb_muted"
+            android:textSize="16sp" />
+    </HorizontalScrollView>
+</LinearLayout>

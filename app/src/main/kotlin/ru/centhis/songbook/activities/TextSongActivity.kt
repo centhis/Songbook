@@ -8,16 +8,13 @@ import android.util.Log
 import android.view.Menu
 import android.view.MenuItem
 import android.view.WindowManager
-import android.widget.ImageButton
 import android.widget.ImageView
 import android.widget.LinearLayout
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
-import androidx.core.content.ContextCompat
 import androidx.core.content.IntentCompat
 import androidx.lifecycle.lifecycleScope
 import java.io.IOException
-import kotlin.math.roundToInt
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -163,16 +160,22 @@ class TextSongActivity : AppCompatActivity() {
     private fun setAudioEnabled(enabled: Boolean) {
         for (button in listOf(binding.playBtn, binding.scrollBtn)) {
             button.isEnabled = enabled
-            button.imageAlpha = if (enabled) 255 else 25
         }
     }
 
     private fun setupPlayback(audio: android.net.Uri?) {
         if (::playback.isInitialized) playback.release()
         playback = SongPlayback(this, audio) { playing ->
-            binding.playBtn.setImageResource(
-                if (playing) R.drawable.ic_baseline_stop_24 else R.drawable.ic_baseline_play_arrow_24,
-            )
+            with(binding.playBtn) {
+                if (isActivated == playing) return@with
+                isActivated = playing
+                contentDescription = getString(if (playing) R.string.reader_stop else R.string.reader_play)
+                tooltipText = contentDescription
+                setImageResource(if (playing) R.drawable.ic_baseline_stop_24 else R.drawable.ic_baseline_play_arrow_24)
+                scaleX = 0.94f
+                scaleY = 0.94f
+                animate().scaleX(1f).scaleY(1f).setDuration(140).start()
+            }
         }
         setAudioEnabled(playback.isAvailable)
     }
@@ -198,15 +201,11 @@ class TextSongActivity : AppCompatActivity() {
     }
 
     private fun updateToneButtons() {
-        fun update(button: ImageButton, active: Boolean) {
-            if (active) {
-                button.setColorFilter(ContextCompat.getColor(this, R.color.red))
-            } else {
-                button.clearColorFilter()
-            }
-        }
-        update(binding.increaseToneBtn, semitones > 0)
-        update(binding.decreaseToneBtn, semitones < 0)
+        binding.increaseToneBtn.isActivated = semitones > 0
+        binding.decreaseToneBtn.isActivated = semitones < 0
+        val shift = getString(R.string.reader_tone_shift, semitones)
+        binding.increaseToneBtn.stateDescription = shift
+        binding.decreaseToneBtn.stateDescription = shift
     }
 
     private fun renderText() {
@@ -216,6 +215,7 @@ class TextSongActivity : AppCompatActivity() {
 
     private fun renderDiagrams() {
         diagramsJob?.cancel()
+        binding.textChordsSV.visibility = android.view.View.GONE
         binding.textChordsLL.removeAllViews()
         if (!preferences.getBoolean(SettingsContract.SHOW_CHORDS, false)) return
         val chordNames = song?.chords(semitones) ?: return
@@ -253,12 +253,18 @@ class TextSongActivity : AppCompatActivity() {
 
     private suspend fun showDiagram(file: LibraryFile) {
         val bitmap = withContext(Dispatchers.IO) { file.inputStream().use { BitmapFactory.decodeStream(it) } } ?: return
-        val size = (60 * resources.displayMetrics.density).roundToInt()
+        val size = resources.getDimensionPixelSize(R.dimen.reader_diagram_size)
+        val inset = resources.getDimensionPixelSize(R.dimen.reader_diagram_inset)
+        val chord = file.name.substringBeforeLast('.').removeSuffix("_0").replace('w', '#')
         val diagram = ImageView(this).apply {
-            layoutParams = LinearLayout.LayoutParams(size, size)
+            layoutParams = LinearLayout.LayoutParams(size, size).apply { setMargins(inset, 0, inset, 0) }
+            setBackgroundResource(R.drawable.reader_diagram_background)
+            setPadding(inset, inset, inset, inset)
+            contentDescription = getString(R.string.reader_chord_diagram, chord)
             setImageBitmap(bitmap)
         }
         binding.textChordsLL.addView(diagram)
+        binding.textChordsSV.visibility = android.view.View.VISIBLE
     }
 
     private fun edit(version: String) {

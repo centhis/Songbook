@@ -2,10 +2,6 @@
 <resources>
     <string name="settings_folder_switch">При смене папки файлы останутся на прежнем месте. Для доступа по USB выберите режим «Передача файлов».</string>
     <string name="settings_folder_example" translatable="false">songs / Исполнитель / Песня / text.txt</string>
-    <string name="settings_dropbox" translatable="false">Dropbox</string>
-    <string name="settings_dropbox_login">Войти</string>
-    <string name="settings_dropbox_sync">Синхронизировать</string>
-    <string name="settings_dropbox_sync_never">Синхронизации ещё не было</string>
     <string name="settings_font_size">Размер текста</string>
     <string name="settings_countdown">До прокрутки, с</string>
     <string name="settings_chord_hints">Подсказки аккордов</string>

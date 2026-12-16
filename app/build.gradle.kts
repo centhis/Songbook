@@ -58,6 +58,7 @@ dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0")
 
     implementation("com.dropbox.core:dropbox-android-sdk:8.0.2")
+    implementation("com.google.android.gms:play-services-auth:22.0.0")
     implementation("com.squareup.okhttp3:okhttp:5.5.1")
     implementation("org.jsoup:jsoup:1.24.1")
 

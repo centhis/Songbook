@@ -49,6 +49,10 @@ internal class TreeFile private constructor(
             Document.COLUMN_MIME_TYPE, Document.COLUMN_SIZE, Document.COLUMN_LAST_MODIFIED)
         val cursor = resolver.query(children, columns, null, null, null) ?: throw IOException("Cannot list folder")
         cursor.use {
+            // An incomplete directory cannot be used as evidence that files were deleted.
+            if (it.extras.getBoolean(Documents.EXTRA_LOADING) || it.extras.containsKey(Documents.EXTRA_ERROR)) {
+                throw IOException("Incomplete directory listing")
+            }
             buildList {
                 while (it.moveToNext()) {
                     add(Entry(it.getString(0), it.getString(1), it.getString(2) == Document.MIME_TYPE_DIR,

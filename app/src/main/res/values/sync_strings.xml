@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sync_title">Синхронизация</string>
+    <string name="sync_manual">Только при нажатии кнопки</string>
+    <string name="sync_dropbox" translatable="false">Dropbox</string>
+    <string name="sync_drive">Google Диск</string>
+    <string name="sync_dropbox_detail">Библиотека на телефоне ↔ Dropbox</string>
+    <string name="sync_drive_detail">Библиотека на телефоне ↔ Google Диск</string>
+    <string name="sync_action">Синхронизировать</string>
+    <string name="sync_dropbox_action">Синхронизировать с Dropbox</string>
+    <string name="sync_drive_action">Синхронизировать с Google Диском</string>
+    <string name="sync_dropbox_login">Подключить Dropbox</string>
+    <string name="sync_dropbox_check_account">Проверить аккаунт</string>
+    <string name="sync_dropbox_disconnect">Отключить Dropbox</string>
+    <string name="sync_account">Аккаунт: %1$s</string>
+    <string name="sync_checking_account">Проверяем аккаунт…</string>
+    <string name="sync_authorizing">Подключаем Google Диск…</string>
+    <string name="sync_running">Идёт синхронизация…</string>
+    <string name="sync_report">В облако: %1$d, на телефон: %2$d\nУдалено: %3$d, пропущено: %4$d</string>
+    <string name="sync_canceled">Подключение отменено.</string>
+    <string name="sync_dropbox_auth_failed">Не удалось открыть вход в Dropbox. Попробуйте ещё раз.</string>
+    <string name="sync_drive_auth_failed">Не удалось подключить Google Диск. Проверьте доступность сервисов Google Play и настройки аккаунта.</string>
+    <string name="sync_drive_permission">Для синхронизации разрешите доступ к Google Диску.</string>
+    <string name="sync_network_error">Нет связи с сервером. Проверьте подключение к интернету.</string>
+    <string name="sync_account_failed">Не удалось проверить аккаунт. Проверьте подключение или войдите заново.</string>
+    <string name="sync_failed">Синхронизация прервана. Некоторые изменения могли сохраниться. Проверьте доступ к папке и облаку и повторите синхронизацию.</string>
+    <string name="sync_conflict_title">Какую версию оставить?</string>
+    <string name="sync_conflict_details">%1$s\n\nНа телефоне: %2$s\nВ облаке (%3$s): %4$s</string>
+    <string name="sync_version_missing">файла нет</string>
+    <string name="sync_version_unknown">время изменения неизвестно</string>
+    <string name="sync_version_modified">изменён %1$s</string>
+    <string name="sync_keep_local">Оставить версию с телефона</string>
+    <string name="sync_keep_cloud">Оставить версию из облака</string>
+    <string name="sync_delete_local">Удалить с телефона</string>
+    <string name="sync_delete_cloud">Удалить из облака</string>
+    <string name="sync_restore_local">Восстановить на телефоне</string>
+    <string name="sync_restore_cloud">Восстановить в облаке</string>
+    <string name="sync_skip">Пропустить</string>
+</resources>

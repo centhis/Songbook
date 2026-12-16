@@ -1,7 +1,6 @@
 package ru.centhis.songbook.data
 
 import android.content.Context
-import android.content.SharedPreferences
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -16,7 +15,6 @@ class SongLibrary internal constructor(val root: LibraryFile) {
     val chords = root.resolve("chords")
     val ukuleleChords = root.resolve("ukuleleChords")
     private val folders = listOf(songs, chords, ukuleleChords)
-    val queueKey = "${SettingsContract.SONGS_TO_DELETE}:${root.path}"
 
     fun file(item: Item): LibraryFile {
         val prefix = songs.path + "/"
@@ -83,12 +81,9 @@ class SongLibrary internal constructor(val root: LibraryFile) {
             directory
         }
 
-    suspend fun delete(item: Item, prefs: SharedPreferences): Boolean = withContext(libraryWrites) {
+    suspend fun delete(item: Item): Boolean = withContext(libraryWrites) {
         val directory = file(item)
-        val relative = directory.path.removePrefix(songs.path + "/")
         directory.delete()
-        val queue = prefs.getString(queueKey, "").orEmpty()
-        prefs.edit().putString(queueKey, if (queue.isEmpty()) relative else "$queue;$relative").apply()
         val parent = requireNotNull(directory.parentFile)
         val empty = parent.children().isEmpty()
         if (empty && parent.path != songs.path) parent.delete()

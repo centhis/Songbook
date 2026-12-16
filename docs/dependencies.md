@@ -9,7 +9,7 @@
 | Интерфейс | AppCompat 1.8.0, Material 1.14.0, RecyclerView 1.4.0, ConstraintLayout 2.2.2 |
 | AndroidX | Activity 1.13.0, Core 1.19.1, Lifecycle 2.11.1 |
 | Фоновые задачи | kotlinx.coroutines 1.11.0 |
-| Сеть и HTML | OkHttp 5.5.1, jsoup 1.24.1, Dropbox Android SDK 8.0.2 |
+| Сеть и HTML | OkHttp 5.5.1, jsoup 1.24.1, Dropbox Android SDK 8.0.2, Google Play Services Auth 22.0.0 |
 | Совместимость Java API | desugar_jdk_libs_nio 2.1.5 |
 | Тесты | JUnit 4.13.2, AndroidX Test Runner 1.7.0, AndroidX Test Ext JUnit 1.3.0 |
 

@@ -4,19 +4,18 @@ import com.dropbox.core.oauth.DbxCredential
 import com.dropbox.core.v2.DbxClientV2
 
 internal object DropboxClientFactory {
+    @Volatile
     private var client: DbxClientV2? = null
 
     fun init(credential: DbxCredential) {
-        val refreshedCredential = DbxCredential(
-            credential.accessToken,
-            -1L,
-            credential.refreshToken,
-            credential.appKey,
-        )
-        if (client == null) {
-            client = DbxClientV2(DbxRequestConfigFactory.getRequestConfig(), refreshedCredential)
-        }
+        client = DbxClientV2(DbxRequestConfigFactory.getRequestConfig(), credential)
     }
 
+    fun hasClient(): Boolean = client != null
+
     fun getClient(): DbxClientV2 = checkNotNull(client) { "Client not initialized" }
+
+    fun clear() {
+        client = null
+    }
 }

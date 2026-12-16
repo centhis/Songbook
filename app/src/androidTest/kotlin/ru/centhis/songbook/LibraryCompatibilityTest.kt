@@ -1,6 +1,5 @@
 package ru.centhis.songbook
 
-import android.content.Context
 import androidx.test.platform.app.InstrumentationRegistry
 import java.util.UUID
 import kotlinx.coroutines.async
@@ -45,20 +44,12 @@ class LibraryCompatibilityTest {
         assertEquals(true, json.get("other"))
     }
 
-    @Test fun concurrentDeletesKeepBothQueueEntriesAndRemoveEmptyArtist() = runBlocking {
-        val key = "test-$name"
-        val prefs = context.getSharedPreferences(key, Context.MODE_PRIVATE)
-        try {
-            val tracks = listOf("A", "B").map {
-                val path = artist.resolve(it).apply { mkdirs() }
-                Item(it, path.path, "folder")
-            }
-            tracks.map { async { library.delete(it, prefs) } }.awaitAll()
-            val queue = prefs.getString(library.queueKey, "").orEmpty()
-            assertEquals(listOf("$name/A", "$name/B"), queue.split(';').sorted())
-            assertFalse(artist.exists())
-        } finally {
-            context.deleteSharedPreferences(key)
+    @Test fun concurrentDeletesRemoveEmptyArtist() = runBlocking {
+        val tracks = listOf("A", "B").map {
+            val path = artist.resolve(it).apply { mkdirs() }
+            Item(it, path.path, "folder")
         }
+        tracks.map { async { library.delete(it) } }.awaitAll()
+        assertFalse(artist.exists())
     }
 }

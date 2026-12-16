@@ -153,7 +153,7 @@ sealed class CatalogActivity : AppCompatActivity() {
             .setPositiveButton(R.string.yes) { _, _ ->
                 lifecycleScope.launch {
                     try {
-                        val empty = catalog.delete(item, prefs)
+                        val empty = catalog.delete(item)
                         if (empty && !deletingArtist) startActivity(artistsIntent())
                         else catalog.refresh()
                     } catch (e: IOException) {

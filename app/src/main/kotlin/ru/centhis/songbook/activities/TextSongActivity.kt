@@ -298,7 +298,7 @@ class TextSongActivity : AppCompatActivity() {
             .setPositiveButton(R.string.yes) { _, _ ->
                 lifecycleScope.launch {
                     try {
-                        val authorRemoved = library.delete(item, preferences)
+                        val authorRemoved = library.delete(item)
                         leave(if (authorRemoved) artistsIntent() else authorIntent())
                     } catch (error: IOException) {
                         Log.e(TAG, "Can't delete song", error)

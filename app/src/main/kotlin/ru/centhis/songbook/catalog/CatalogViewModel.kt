@@ -1,6 +1,5 @@
 package ru.centhis.songbook.catalog
 
-import android.content.SharedPreferences
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import java.io.IOException
@@ -44,5 +43,5 @@ class CatalogViewModel(
         }
     }
 
-    suspend fun delete(item: Item, prefs: SharedPreferences): Boolean = library.delete(item, prefs)
+    suspend fun delete(item: Item): Boolean = library.delete(item)
 }

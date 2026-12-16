@@ -5,28 +5,35 @@ import android.content.SharedPreferences
 import android.os.Bundle
 import android.util.Log
 import android.view.MenuItem
-import android.view.animation.AnimationUtils
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.TextView
 import android.widget.Toast
+import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.app.AppCompatDelegate
+import androidx.appcompat.content.res.AppCompatResources
 import androidx.core.view.isVisible
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
-import com.dropbox.core.DbxException
-import java.io.IOException
+import com.google.android.material.button.MaterialButton
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import java.text.DateFormat
+import java.util.Date
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import ru.centhis.songbook.R
+import ru.centhis.songbook.activities.SyncViewModel.Provider
+import ru.centhis.songbook.activities.SyncViewModel.State
 import ru.centhis.songbook.data.LibraryLocation
 import ru.centhis.songbook.data.SettingsContract
 import ru.centhis.songbook.databinding.ActivitySettingsBinding
-import ru.centhis.songbook.dropbox.DbxUtil
 import ru.centhis.songbook.dropbox.DropboxActivity
-import ru.centhis.songbook.dropbox.DropboxClientFactory
+import ru.centhis.songbook.sync.Choice
 
 internal fun AppCompatActivity.openFolderSettings() {
     if (isFinishing) return
@@ -50,8 +57,12 @@ internal fun AppCompatActivity.requireLibrary(): Boolean {
 
 class SettingsActivity : DropboxActivity() {
     private val folder by viewModels<FolderViewModel>()
+    private val sync by viewModels<SyncViewModel>()
     private lateinit var binding: ActivitySettingsBinding
     private lateinit var prefs: SharedPreferences
+    private var libraryAvailable = false
+    private var currentConflict: SyncViewModel.FileConflict? = null
+    private var conflictDialog: AlertDialog? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -61,8 +72,26 @@ class SettingsActivity : DropboxActivity() {
         prefs = getSharedPreferences(SettingsContract.APP_NAME, MODE_PRIVATE)
 
         binding.dbxButton.setOnClickListener {
-            if (hasToken()) syncFiles()
-            else startOAuth2Authentication(this, getString(R.string.APP_KEY), null)
+            if (!libraryAvailable || controlsBusy()) return@setOnClickListener
+            if (hasToken()) {
+                sync.startDropbox(this)
+            } else {
+                try {
+                    startOAuth2Authentication(this, getString(R.string.APP_KEY), null)
+                } catch (error: Exception) {
+                    Log.w("CloudSync", "Dropbox login failed (${error.javaClass.simpleName})")
+                    Toast.makeText(this, R.string.sync_dropbox_auth_failed, Toast.LENGTH_LONG).show()
+                }
+            }
+        }
+        binding.driveButton.setOnClickListener {
+            if (libraryAvailable && !controlsBusy()) sync.startDrive(this)
+        }
+        binding.dbxDisconnect.setOnClickListener {
+            if (controlsBusy()) return@setOnClickListener
+            forgetDropbox()
+            sync.clearDropboxStatus()
+            renderSync(sync.state.value)
         }
         bindTheme()
         bindSongFontSize()
@@ -74,21 +103,32 @@ class SettingsActivity : DropboxActivity() {
         }
         val tree = LibraryLocation.selected(this)
         binding.settingsPathTV.text = tree?.let(LibraryLocation::label) ?: getString(R.string.folder_not_selected)
-        binding.dbxButton.isEnabled = false
+        renderSync(sync.state.value)
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.RESUMED) {
-                binding.dbxButton.isEnabled = false
-                val available = LibraryLocation.available(this@SettingsActivity)
-                binding.dbxButton.isEnabled = available
-                binding.folderHelp.isVisible = !available
+                libraryAvailable = false
+                renderSync(sync.state.value)
+                libraryAvailable = LibraryLocation.available(this@SettingsActivity)
+                binding.folderHelp.isVisible = !libraryAvailable
                 binding.folderPolicy.setText(when {
                     tree == null -> R.string.folder_first
-                    available -> R.string.settings_folder_switch
+                    libraryAvailable -> R.string.settings_folder_switch
                     else -> R.string.folder_retry
                 })
+                try {
+                    sync.state.collect { state ->
+                        renderSync(state)
+                        if (state is State.DriveConsent) launchDriveConsent(state)
+                        renderConflict(state as? State.Running)
+                    }
+                } finally {
+                    renderConflict(null)
+                }
             }
         }
-        binding.chooseFolder.setOnClickListener { chooseFolder.launch(tree) }
+        binding.chooseFolder.setOnClickListener {
+            if (!controlsBusy()) chooseFolder.launch(tree)
+        }
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
                 folder.selection.collect { request ->
@@ -99,7 +139,149 @@ class SettingsActivity : DropboxActivity() {
     }
 
     private val chooseFolder = registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
-        if (uri != null) folder.select(this, uri)
+        if (uri != null && !controlsBusy()) {
+            folder.select(this, uri)
+            renderSync(sync.state.value)
+        }
+    }
+
+    private val driveConsent = registerForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { result ->
+        val data = result.data
+        if (data?.hasExtra(ActivityResultContracts.StartIntentSenderForResult.EXTRA_SEND_INTENT_EXCEPTION) == true) {
+            if (sync.state.value == State.AwaitingDriveConsent) {
+                sync.driveAuthorizationFailed(IllegalStateException("Could not open Drive authorization"))
+            }
+        } else {
+            sync.driveConsentResult(this, result.resultCode == RESULT_OK, data)
+        }
+    }
+
+    private fun launchDriveConsent(consent: State.DriveConsent) {
+        sync.launchDriveConsent(consent)
+        try {
+            driveConsent.launch(IntentSenderRequest.Builder(consent.intent).build())
+        } catch (error: Exception) {
+            sync.driveAuthorizationFailed(error)
+        }
+    }
+
+    private fun controlsBusy(): Boolean = sync.state.value is State.Busy || folder.selection.value != null
+
+    private fun renderSync(state: State) {
+        val hasDropbox = hasToken()
+        val account = sync.dropboxAccount
+        val busy = controlsBusy()
+        binding.chooseFolder.isEnabled = !busy
+        binding.dbxButton.isEnabled = libraryAvailable && !busy
+        binding.driveButton.isEnabled = libraryAvailable && !busy
+        binding.dbxDisconnect.isEnabled = !busy
+        binding.dbxDisconnect.isVisible = hasDropbox
+        val dropboxAction = when {
+            !hasDropbox -> R.string.sync_dropbox_login
+            account == null -> R.string.sync_dropbox_check_account
+            else -> R.string.sync_action
+        }
+        binding.dbxButton.setText(dropboxAction)
+        binding.dbxButton.contentDescription = if (dropboxAction == R.string.sync_action) {
+            getString(R.string.sync_dropbox_action)
+        } else {
+            null
+        }
+        binding.dbxAccount.isVisible = account != null
+        binding.dbxAccount.text = account?.let { getString(R.string.sync_account, it) }
+
+        val status = when (state) {
+            State.Idle -> null
+            State.IdentifyingDropbox -> Provider.DROPBOX to getString(R.string.sync_checking_account)
+            State.AuthorizingDrive, is State.DriveConsent, State.AwaitingDriveConsent ->
+                Provider.DRIVE to getString(R.string.sync_authorizing)
+            is State.Running -> state.provider to getString(R.string.sync_running)
+            is State.Failed -> state.provider to getString(state.message)
+            is State.Finished -> with(state.report) {
+                state.provider to getString(R.string.sync_report, uploaded, downloaded, deleted, skipped)
+            }
+        }
+        binding.dbxStatus.text = status?.takeIf { it.first == Provider.DROPBOX }?.second
+        binding.driveStatus.text = status?.takeIf { it.first == Provider.DRIVE }?.second
+        binding.dbxStatus.isVisible = !binding.dbxStatus.text.isNullOrEmpty()
+        binding.driveStatus.isVisible = !binding.driveStatus.text.isNullOrEmpty()
+    }
+
+    private fun renderConflict(state: State.Running?) {
+        val prompt = state?.prompt
+        if (prompt === currentConflict) return
+        conflictDialog?.dismiss()
+        conflictDialog = null
+        currentConflict = prompt
+        if (state == null || prompt == null) return
+
+        val conflict = prompt.conflict
+        val provider = getString(state.provider.label)
+        val details = getString(
+            R.string.sync_conflict_details,
+            conflict.path,
+            versionLabel(conflict.localModified),
+            provider,
+            versionLabel(conflict.remoteModified),
+        )
+        val localAction = when {
+            conflict.localModified == null -> getString(R.string.sync_delete_cloud)
+            conflict.remoteModified == null -> getString(R.string.sync_restore_cloud)
+            else -> getString(R.string.sync_keep_local)
+        }
+        val remoteAction = when {
+            conflict.remoteModified == null -> getString(R.string.sync_delete_local)
+            conflict.localModified == null -> getString(R.string.sync_restore_local)
+            else -> getString(R.string.sync_keep_cloud)
+        }
+        val padding = (24 * resources.displayMetrics.density).toInt()
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(padding, 0, padding, padding)
+            addView(TextView(context).apply {
+                text = details
+                setTextAppearance(R.style.SettingsDetail)
+                setPadding(0, padding / 2, 0, padding / 2)
+            })
+        }
+        val local = localAction to Choice.LOCAL
+        val remote = remoteAction to Choice.REMOTE
+        val versions = if (conflict.localModified == null) listOf(remote, local) else listOf(local, remote)
+        val options = versions + (getString(R.string.sync_skip) to Choice.SKIP)
+        options.forEachIndexed { index, (label, choice) ->
+            val button = if (index == 0) {
+                MaterialButton(this).apply {
+                    backgroundTintList = AppCompatResources.getColorStateList(context, R.color.settings_dropbox_background)
+                    setTextColor(AppCompatResources.getColorStateList(context, R.color.settings_dropbox_text))
+                }
+            } else {
+                MaterialButton(this, null, com.google.android.material.R.attr.materialButtonOutlinedStyle)
+            }
+            button.apply {
+                text = label
+                isAllCaps = false
+                setOnClickListener {
+                    conflictDialog?.dismiss()
+                    prompt.choice.complete(choice)
+                }
+            }
+            content.addView(button, LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
+        }
+        val scroll = ScrollView(this).apply { addView(content) }
+        conflictDialog = MaterialAlertDialogBuilder(this)
+            .setTitle(R.string.sync_conflict_title)
+            .setView(scroll)
+            .setOnCancelListener { prompt.choice.complete(Choice.SKIP) }
+            .show()
+    }
+
+    private fun versionLabel(modified: Long?): String = when (modified) {
+        null -> getString(R.string.sync_version_missing)
+        0L -> getString(R.string.sync_version_unknown)
+        else -> getString(
+            R.string.sync_version_modified,
+            DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(modified)),
+        )
     }
 
     private suspend fun awaitFolder(request: kotlinx.coroutines.Deferred<Unit>) {
@@ -114,6 +296,7 @@ class SettingsActivity : DropboxActivity() {
             throw error
         } catch (error: Exception) {
             folder.consumed()
+            renderSync(sync.state.value)
             Log.e("Library", "Cannot open folder", error)
             AlertDialog.Builder(this@SettingsActivity).setMessage(R.string.folder_failed)
                 .setPositiveButton(android.R.string.ok, null).show()
@@ -187,47 +370,5 @@ class SettingsActivity : DropboxActivity() {
         if (item.itemId != android.R.id.home) return super.onOptionsItemSelected(item)
         finish()
         return true
-    }
-
-    override fun onResume() {
-        super.onResume()
-        if (hasToken()) {
-            binding.dbxButton.setText(R.string.settings_dropbox_sync)
-            binding.dbxTextView.setText(R.string.loading)
-            binding.dbxTextView.startAnimation(AnimationUtils.loadAnimation(this, R.anim.alpha))
-        } else {
-            binding.dbxButton.setText(R.string.settings_dropbox_login)
-        }
-    }
-
-    override fun loadData() {
-        val client = DropboxClientFactory.getClient()
-        lifecycleScope.launch {
-            try {
-                val account = DbxUtil.getCurrentAccount(client)
-                binding.dbxTextView.clearAnimation()
-                binding.dbxTextView.text = account.name.displayName
-            } catch (error: DbxException) {
-                Log.e(javaClass.name, "Failed to get account details. ", error)
-            }
-        }
-    }
-
-    private fun syncFiles() {
-        lifecycleScope.launch {
-            val dialog = showLoadingDialog()
-            try {
-                if (!LibraryLocation.available(this@SettingsActivity)) {
-                    binding.dbxButton.isEnabled = false
-                    binding.folderPolicy.setText(R.string.folder_retry)
-                    return@launch
-                }
-                DbxUtil.syncFiles(this@SettingsActivity, prefs).await()
-            } catch (error: IOException) {
-                Toast.makeText(this@SettingsActivity, R.string.folder_error, Toast.LENGTH_LONG).show()
-            } finally {
-                dialog.dismiss()
-            }
-        }
     }
 }

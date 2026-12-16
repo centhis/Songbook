@@ -33,7 +33,8 @@ class CatalogViewModel(
         loading?.cancel()
         loading = viewModelScope.launch {
             try {
-                items.value = if (artist == null) library.artists() else library.tracks(artist)
+                val entries = if (artist == null) library.artists() else library.tracks(artist)
+                items.value = entries.groupByInitial()
                 unavailable.value = false
             } catch (e: IOException) {
                 items.value = emptyList()

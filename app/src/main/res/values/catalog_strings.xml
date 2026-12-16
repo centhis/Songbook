@@ -4,4 +4,5 @@
     <string name="catalog_badge_available">%1$s: есть</string>
     <string name="catalog_badge_unavailable">%1$s: нет</string>
     <string name="catalog_song_text">Текст песни</string>
+    <string name="catalog_index">Переход по первой букве</string>
 </resources>

@@ -6,7 +6,6 @@ import android.util.Log
 import android.view.ContextMenu
 import android.view.Menu
 import android.view.MenuItem
-import android.widget.EditText
 import androidx.activity.viewModels
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
@@ -17,7 +16,6 @@ import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
-import androidx.recyclerview.widget.RecyclerView
 import java.io.IOException
 import kotlinx.coroutines.launch
 import ru.centhis.songbook.R
@@ -78,17 +76,20 @@ sealed class CatalogActivity : AppCompatActivity() {
                 }
             }
         }
-        bindCatalog(binding.mainSearchET, binding.list)
+        binding.bindCatalog()
     }
 
-    private fun bindCatalog(search: EditText, list: RecyclerView) {
+    private fun ActivityCatalogBinding.bindCatalog() {
         val adapter = ItemAdapter(::open, ::contextMenu)
         list.adapter = adapter
-        search.doAfterTextChanged { catalog.search(it.toString()) }
+        alphabetIndex.bind(list, letterPreview)
+        mainSearchET.doAfterTextChanged { catalog.search(it.toString()) }
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
                 catalog.refresh()
-                catalog.results.collect { adapter.submitList(it) }
+                catalog.results.collect { results ->
+                    adapter.submitList(results) { alphabetIndex.submit(adapter.currentList) }
+                }
             }
         }
     }

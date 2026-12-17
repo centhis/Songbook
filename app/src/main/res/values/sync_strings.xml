@@ -27,7 +27,9 @@
     <string name="sync_progress_count">%1$s · %2$d из %3$d файлов</string>
     <string name="sync_report">В облако: %1$d, на телефон: %2$d\nУдалено: %3$d, пропущено: %4$d</string>
     <string name="sync_blocked_files">Неподдерживаемые или совпадающие имена:\n%1$s</string>
-    <string name="sync_canceled">Подключение отменено.</string>
+    <string name="sync_drive_incomplete">Вход в Google не завершён. Если окно закрылось само, проверьте регистрацию Android-клиента в Google Cloud.</string>
+    <string name="sync_drive_unregistered">Google не распознал эту сборку Songbook. Проверьте имя пакета и SHA-1 сертификата в настройках Android-клиента OAuth в Google Cloud.</string>
+    <string name="sync_drive_configuration">Ошибка настройки входа Google. Проверьте Android-клиент OAuth и доступ тестового аккаунта в Google Cloud.</string>
     <string name="sync_dropbox_auth_failed">Не удалось открыть вход в Dropbox. Попробуйте ещё раз.</string>
     <string name="sync_drive_auth_failed">Не удалось подключить Google Диск. Проверьте доступность сервисов Google Play и настройки аккаунта.</string>
     <string name="sync_drive_permission">Для синхронизации разрешите доступ к Google Диску.</string>

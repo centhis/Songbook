@@ -129,26 +129,30 @@ internal class SyncViewModel : ViewModel() {
 
     fun driveConsentResult(context: Context, accepted: Boolean, data: Intent?) {
         if (operation.value != State.AwaitingDriveConsent) return
-        if (!accepted) {
-            operation.value = State.Failed(Provider.DRIVE, R.string.sync_canceled)
-            return
-        }
         val app = context.applicationContext
         try {
-            syncAuthorizedDrive(app, DriveAuthorization.result(app, data))
+            val authorization = DriveAuthorization.result(app, accepted, data)
+            if (authorization == null) {
+                operation.value = State.Failed(Provider.DRIVE, R.string.sync_drive_incomplete)
+                return
+            }
+            syncAuthorizedDrive(app, authorization)
         } catch (error: Exception) {
             driveAuthorizationFailed(error)
         }
     }
 
     fun driveAuthorizationFailed(error: Exception) {
-        val status = (error as? ApiException)?.statusCode
-        val message = when (status) {
-            CommonStatusCodes.CANCELED -> R.string.sync_canceled
-            CommonStatusCodes.NETWORK_ERROR -> R.string.sync_network_error
+        val status = (error as? ApiException)?.status
+        val message = when {
+            status?.statusMessage?.contains("UNREGISTERED_ON_API_CONSOLE") == true ->
+                R.string.sync_drive_unregistered
+            status?.statusCode == CommonStatusCodes.DEVELOPER_ERROR -> R.string.sync_drive_configuration
+            status?.statusCode == CommonStatusCodes.CANCELED -> R.string.sync_drive_incomplete
+            status?.statusCode == CommonStatusCodes.NETWORK_ERROR -> R.string.sync_network_error
             else -> R.string.sync_drive_auth_failed
         }
-        Log.w(TAG, "Drive authorization failed (${status ?: error.javaClass.simpleName})")
+        Log.w(TAG, "Drive authorization failed (${status?.statusCode ?: error.javaClass.simpleName})")
         operation.value = State.Failed(Provider.DRIVE, message)
     }
 

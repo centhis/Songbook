@@ -29,8 +29,12 @@ internal object DriveAuthorization {
         }
     }
 
-    fun result(context: Context, data: Intent?): AuthorizationResult =
-        Identity.getAuthorizationClient(context).getAuthorizationResultFromIntent(data)
+    fun result(context: Context, accepted: Boolean, data: Intent?): AuthorizationResult? {
+        // RESULT_CANCELED can carry a specific OAuth failure. Let Play Services decode it.
+        if (data == null && !accepted) return null
+        val result = Identity.getAuthorizationClient(context).getAuthorizationResultFromIntent(data)
+        return result.takeIf { accepted }
+    }
 
     fun token(result: AuthorizationResult): String? =
         result.accessToken?.takeIf { it.isNotBlank() && DRIVE_SCOPE in result.grantedScopes }

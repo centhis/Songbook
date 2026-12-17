@@ -26,11 +26,24 @@ import ru.centhis.songbook.sync.RemoteFile
 
 class DriveStoreTest {
     @Test
+    fun accountSelectionOnlyReadsIdentityAndNeverCreatesFolders() {
+        val fake = FakeDrive()
+        val account = fake.store().account
+        assertEquals("test@example.com", account.email)
+        val request = fake.requests.single()
+        assertEquals("GET", request.method)
+        assertEquals("/drive/v3/about", request.url.encodedPath)
+        assertEquals("user(permissionId,emailAddress)", request.url.queryParameter("fields"))
+    }
+
+    @Test
     fun identifiesAccountAndListsOnlyManagedTreeAcrossPages() {
         val fake = FakeDrive()
         val drive = fake.store()
         assertTrue(fake.requests.isEmpty())
         assertEquals("drive:permission-id:songbook-id", drive.accountKey)
+        assertEquals("test@example.com", drive.account.email)
+        assertEquals(1, fake.requests.count { it.url.encodedPath == "/drive/v3/about" })
 
         fake.route = { request ->
             if (request.url.queryParameter("q") == children("songs-id")) {
@@ -372,7 +385,7 @@ class DriveStoreTest {
 
         private fun defaultRoute(request: Request): Any = when {
             request.url.encodedPath == "/drive/v3/about" ->
-                JSONObject().put("user", JSONObject().put("permissionId", "permission-id"))
+                JSONObject().put("user", JSONObject().put("permissionId", "permission-id").put("emailAddress", "test@example.com"))
             request.url.encodedPath == "/drive/v3/files/root" -> JSONObject().put("id", "root-id")
             request.url.queryParameter("uploadType") == "resumable" -> ""
             request.url.encodedPath == "/drive/v3/files/track-id" && request.method == "GET" -> blob()

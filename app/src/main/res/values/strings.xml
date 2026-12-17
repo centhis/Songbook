@@ -37,6 +37,7 @@
     <string name="folder_title">Папка библиотеки</string>
     <string name="folder_not_selected">Папка не выбрана</string>
     <string name="folder_action">Выбрать или создать папку</string>
+    <string name="folder_change">Изменить папку</string>
     <string name="folder_help">Выберите отдельную папку на телефоне. Чтобы создать новую, нажмите значок папки с плюсом или «Создать папку» в меню системного окна.</string>
     <string name="folder_first">Песни и схемы аккордов хранятся только в выбранной папке.</string>
     <string name="folder_error">Папка или файл недоступны. Проверьте доступ к папке в настройках.</string>

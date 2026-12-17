@@ -47,13 +47,13 @@ internal class DriveStore(
     private val songbookId by lazy {
         folder(myDriveId, SONGBOOK, create = true)!!.id
     }
-    override val accountKey: String by lazy {
+    val account: DriveAccount by lazy {
         val about = apiUrl.newBuilder().addPathSegment("about")
-            .addQueryParameter("fields", "user(permissionId)").build()
-        val id = json(request().url(about).build()).getJSONObject("user").getString("permissionId")
-        check(id.isNotBlank()) { "Google Drive account could not be identified" }
-        "drive:$id:$songbookId"
+            .addQueryParameter("fields", "user(permissionId,emailAddress)").build()
+        val user = json(request().url(about).build()).getJSONObject("user")
+        DriveAccount(user.getString("permissionId"), user.getString("emailAddress"))
     }
+    override val accountKey: String get() = "drive:${account.id}:$songbookId"
 
     override fun list(): List<RemoteFile> {
         listedFolders = null

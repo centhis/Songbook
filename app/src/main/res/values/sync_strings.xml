@@ -8,9 +8,11 @@
     <string name="sync_drive_detail">Библиотека на телефоне ↔ Google Диск</string>
     <string name="sync_action">Синхронизировать</string>
     <string name="sync_dropbox_action">Синхронизировать с Dropbox</string>
+    <string name="drive_choose_account">Выбрать аккаунт</string>
+    <string name="drive_change_account">Сменить аккаунт</string>
+    <string name="sync_drive_mismatch">Google вернул другой аккаунт. Обмен не начат. Нажмите «Сменить аккаунт» и выберите нужный.</string>
     <string name="sync_drive_action">Синхронизировать с Google Диском</string>
     <string name="sync_dropbox_login">Подключить Dropbox</string>
-    <string name="sync_dropbox_check_account">Проверить аккаунт</string>
     <string name="sync_dropbox_disconnect">Отключить Dropbox</string>
     <string name="sync_account">Аккаунт: %1$s</string>
     <string name="sync_checking_account">Проверяем аккаунт…</string>

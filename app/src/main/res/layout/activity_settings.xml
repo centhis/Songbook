@@ -181,6 +181,15 @@
                 android:text="@string/sync_drive_detail"
                 android:textAppearance="@style/SettingsDetail" />
 
+            <TextView
+                android:id="@+id/driveAccount"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:accessibilityLiveRegion="polite"
+                android:textAppearance="@style/SettingsDetail"
+                android:visibility="gone" />
+
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/driveButton"
                 android:layout_width="match_parent"
@@ -216,6 +225,17 @@
                 app:trackColor="@color/sb_control"
                 app:trackCornerRadius="3dp"
                 app:trackThickness="6dp" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/driveChooseAccount"
+                style="@style/Widget.MaterialComponents.Button.TextButton"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_gravity="end"
+                android:layout_marginTop="4dp"
+                android:minHeight="48dp"
+                android:text="@string/drive_choose_account"
+                android:textAllCaps="false" />
         </LinearLayout>
 
         <LinearLayout

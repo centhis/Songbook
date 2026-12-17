@@ -3,6 +3,7 @@ package ru.centhis.songbook.activities
 import android.content.Intent
 import android.content.SharedPreferences
 import android.os.Bundle
+import android.provider.DocumentsContract
 import android.util.Log
 import android.view.MenuItem
 import android.widget.LinearLayout
@@ -28,11 +29,14 @@ import java.util.Date
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import ru.centhis.songbook.R
+import ru.centhis.songbook.activities.SyncViewModel.DriveAction
+import ru.centhis.songbook.activities.SyncViewModel.DropboxAccount
 import ru.centhis.songbook.activities.SyncViewModel.Provider
 import ru.centhis.songbook.activities.SyncViewModel.State
 import ru.centhis.songbook.data.LibraryLocation
 import ru.centhis.songbook.data.SettingsContract
 import ru.centhis.songbook.databinding.ActivitySettingsBinding
+import ru.centhis.songbook.drive.DriveAccount
 import ru.centhis.songbook.dropbox.DropboxActivity
 import ru.centhis.songbook.sync.Choice
 import ru.centhis.songbook.sync.SyncProgress
@@ -88,7 +92,10 @@ class SettingsActivity : DropboxActivity() {
             }
         }
         binding.driveButton.setOnClickListener {
-            if (libraryAvailable && !controlsBusy()) sync.startDrive(this)
+            if (libraryAvailable && !controlsBusy()) sync.startDrive(this, DriveAction.SYNC)
+        }
+        binding.driveChooseAccount.setOnClickListener {
+            if (!controlsBusy()) sync.startDrive(this, DriveAction.SELECT_ACCOUNT)
         }
         binding.dbxDisconnect.setOnClickListener {
             if (controlsBusy()) return@setOnClickListener
@@ -105,10 +112,13 @@ class SettingsActivity : DropboxActivity() {
             prefs.edit().putBoolean(SettingsContract.SHOW_CHORDS, isChecked).apply()
         }
         val tree = LibraryLocation.selected(this)
+        binding.chooseFolder.setText(if (tree == null) R.string.folder_action else R.string.folder_change)
         binding.settingsPathTV.text = tree?.let(LibraryLocation::label) ?: getString(R.string.folder_not_selected)
         renderSync(sync.state.value)
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.RESUMED) {
+                if (hasToken()) sync.checkDropboxAccount()
+                launch { sync.dropboxAccount.collect { renderSync(sync.state.value) } }
                 libraryAvailable = false
                 renderSync(sync.state.value)
                 libraryAvailable = LibraryLocation.available(this@SettingsActivity)
@@ -130,7 +140,12 @@ class SettingsActivity : DropboxActivity() {
             }
         }
         binding.chooseFolder.setOnClickListener {
-            if (!controlsBusy()) chooseFolder.launch(tree)
+            if (!controlsBusy()) {
+                val initial = tree?.takeIf { libraryAvailable }?.let {
+                    DocumentsContract.buildDocumentUriUsingTree(it, DocumentsContract.getTreeDocumentId(it))
+                }
+                chooseFolder.launch(initial)
+            }
         }
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
@@ -151,7 +166,7 @@ class SettingsActivity : DropboxActivity() {
     private val driveConsent = registerForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { result ->
         val data = result.data
         if (data?.hasExtra(ActivityResultContracts.StartIntentSenderForResult.EXTRA_SEND_INTENT_EXCEPTION) == true) {
-            if (sync.state.value == State.AwaitingDriveConsent) {
+            if (sync.state.value is State.AwaitingDriveConsent) {
                 sync.driveAuthorizationFailed(IllegalStateException("Could not open Drive authorization"))
             }
         } else {
@@ -172,31 +187,37 @@ class SettingsActivity : DropboxActivity() {
 
     private fun renderSync(state: State) {
         val hasDropbox = hasToken()
-        val account = sync.dropboxAccount
+        val account = sync.dropboxAccount.value
+        val checking = account == DropboxAccount.Checking
         val busy = controlsBusy()
         binding.chooseFolder.isEnabled = !busy
-        binding.dbxButton.isEnabled = libraryAvailable && !busy
+        binding.dbxButton.isEnabled = libraryAvailable && !busy && !checking
         binding.driveButton.isEnabled = libraryAvailable && !busy
-        binding.dbxDisconnect.isEnabled = !busy
+        val drive = DriveAccount.load(prefs)
+        binding.driveAccount.isVisible = drive != null
+        binding.driveAccount.text = drive?.let { getString(R.string.sync_account, it.email) }
+        binding.driveChooseAccount.isEnabled = !busy
+        binding.driveChooseAccount.setText(if (drive == null) R.string.drive_choose_account else R.string.drive_change_account)
+        binding.dbxDisconnect.isEnabled = !busy && !checking
         binding.dbxDisconnect.isVisible = hasDropbox
-        val dropboxAction = when {
-            !hasDropbox -> R.string.sync_dropbox_login
-            account == null -> R.string.sync_dropbox_check_account
-            else -> R.string.sync_action
-        }
+        val dropboxAction = if (hasDropbox) R.string.sync_action else R.string.sync_dropbox_login
         binding.dbxButton.setText(dropboxAction)
         binding.dbxButton.contentDescription = if (dropboxAction == R.string.sync_action) {
             getString(R.string.sync_dropbox_action)
         } else {
             null
         }
-        binding.dbxAccount.isVisible = account != null
-        binding.dbxAccount.text = account?.let { getString(R.string.sync_account, it) }
+        binding.dbxAccount.text = when (account) {
+            DropboxAccount.Disconnected -> null
+            DropboxAccount.Checking -> getString(R.string.sync_checking_account)
+            DropboxAccount.Unavailable -> getString(R.string.sync_account_failed)
+            is DropboxAccount.Connected -> getString(R.string.sync_account, account.email)
+        }
+        binding.dbxAccount.isVisible = hasDropbox && account != DropboxAccount.Disconnected
 
         val status = when (state) {
             State.Idle -> null
-            State.IdentifyingDropbox -> Provider.DROPBOX to getString(R.string.sync_checking_account)
-            State.AuthorizingDrive, is State.DriveConsent, State.AwaitingDriveConsent ->
+            State.AuthorizingDrive, is State.DriveConsent, is State.AwaitingDriveConsent ->
                 Provider.DRIVE to getString(R.string.sync_authorizing)
             is State.Running -> state.provider to syncProgressText(state.progress)
             is State.Failed -> state.provider to listOfNotNull(

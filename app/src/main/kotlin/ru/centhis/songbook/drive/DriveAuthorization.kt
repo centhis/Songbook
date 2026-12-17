@@ -1,5 +1,6 @@
 package ru.centhis.songbook.drive
 
+import android.accounts.Account
 import android.content.Context
 import android.content.Intent
 import com.google.android.gms.auth.api.identity.AuthorizationRequest
@@ -15,11 +16,15 @@ import kotlinx.coroutines.suspendCancellableCoroutine
 internal object DriveAuthorization {
     private const val DRIVE_SCOPE = "https://www.googleapis.com/auth/drive"
 
-    suspend fun request(context: Context): AuthorizationResult = suspendCancellableCoroutine { continuation ->
-        val request = AuthorizationRequest.builder()
-            .setRequestedScopes(listOf(Scope(DRIVE_SCOPE)))
-            .setPrompt(AuthorizationRequest.Prompt.SELECT_ACCOUNT)
-            .build()
+    fun buildRequest(account: DriveAccount?): AuthorizationRequest {
+        val builder = AuthorizationRequest.builder().setRequestedScopes(listOf(Scope(DRIVE_SCOPE)))
+        if (account == null) builder.setPrompt(AuthorizationRequest.Prompt.SELECT_ACCOUNT)
+        else builder.setAccount(Account(account.email, "com.google"))
+        return builder.build()
+    }
+
+    suspend fun request(context: Context, account: DriveAccount?): AuthorizationResult = suspendCancellableCoroutine { continuation ->
+        val request = buildRequest(account)
         Identity.getAuthorizationClient(context).authorize(request).addOnCompleteListener { task ->
             if (task.isSuccessful) {
                 continuation.resume(task.result)

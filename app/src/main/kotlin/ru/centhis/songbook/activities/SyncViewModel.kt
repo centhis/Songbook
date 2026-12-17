@@ -19,6 +19,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import ru.centhis.songbook.R
 import ru.centhis.songbook.data.LibraryLocation
+import ru.centhis.songbook.drive.DriveAccount
 import ru.centhis.songbook.drive.DriveAuthorization
 import ru.centhis.songbook.drive.DriveStore
 import ru.centhis.songbook.dropbox.DropboxClientFactory
@@ -36,13 +37,14 @@ internal class SyncViewModel : ViewModel() {
         DRIVE(R.string.sync_drive),
     }
 
+    enum class DriveAction { SYNC, SELECT_ACCOUNT }
+
     sealed interface State {
         data object Idle : State
         sealed interface Busy : State
-        data object IdentifyingDropbox : Busy
         data object AuthorizingDrive : Busy
-        data class DriveConsent(val intent: PendingIntent) : Busy
-        data object AwaitingDriveConsent : Busy
+        data class DriveConsent(val intent: PendingIntent, val action: DriveAction) : Busy
+        data class AwaitingDriveConsent(val action: DriveAction) : Busy
         data class Running(
             val provider: Provider,
             val progress: SyncProgress = SyncProgress(),
@@ -62,39 +64,47 @@ internal class SyncViewModel : ViewModel() {
 
     private val operation = MutableStateFlow<State>(State.Idle)
     val state = operation.asStateFlow()
-    private var dropboxStore: DropboxStore? = null
-    var dropboxAccount: String? = null
-        private set
 
-    fun startDropbox(context: Context) {
-        if (operation.value is State.Busy) return
-        val confirmed = dropboxStore
-        if (confirmed != null) {
-            runSync(context.applicationContext, Provider.DROPBOX) { confirmed }
-            return
-        }
-        operation.value = State.IdentifyingDropbox
+    sealed interface DropboxAccount {
+        data object Disconnected : DropboxAccount
+        data object Checking : DropboxAccount
+        data object Unavailable : DropboxAccount
+        class Connected(val store: DropboxStore, val email: String) : DropboxAccount
+    }
+
+    private val account = MutableStateFlow<DropboxAccount>(DropboxAccount.Disconnected)
+    val dropboxAccount = account.asStateFlow()
+
+    fun checkDropboxAccount() {
+        if (account.value is DropboxAccount.Connected || account.value == DropboxAccount.Checking) return
+        account.value = DropboxAccount.Checking
         viewModelScope.launch {
             try {
-                val (store, account) = withContext(Dispatchers.IO) {
-                    val connected = DropboxStore(DropboxClientFactory.getClient())
-                    connected to connected.accountLabel
+                account.value = withContext(Dispatchers.IO) {
+                    val store = DropboxStore(DropboxClientFactory.getClient())
+                    DropboxAccount.Connected(store, store.accountLabel)
                 }
-                dropboxStore = store
-                dropboxAccount = account
-                operation.value = State.Idle
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {
                 Log.w(TAG, "Dropbox account lookup failed (${error.javaClass.simpleName})")
-                operation.value = State.Failed(Provider.DROPBOX, R.string.sync_account_failed)
+                account.value = DropboxAccount.Unavailable
+            }
+        }
+    }
+
+    fun startDropbox(context: Context) {
+        if (operation.value is State.Busy || account.value == DropboxAccount.Checking) return
+        val confirmed = (account.value as? DropboxAccount.Connected)?.store
+        runSync(context.applicationContext, Provider.DROPBOX) {
+            confirmed ?: DropboxStore(DropboxClientFactory.getClient()).also {
+                account.value = DropboxAccount.Connected(it, it.accountLabel)
             }
         }
     }
 
     fun clearDropboxStatus() {
-        dropboxStore = null
-        dropboxAccount = null
+        account.value = DropboxAccount.Disconnected
         when (val current = operation.value) {
             is State.Finished -> if (current.provider == Provider.DROPBOX) operation.value = State.Idle
             is State.Failed -> if (current.provider == Provider.DROPBOX) operation.value = State.Idle
@@ -102,18 +112,19 @@ internal class SyncViewModel : ViewModel() {
         }
     }
 
-    fun startDrive(context: Context) {
+    fun startDrive(context: Context, action: DriveAction) {
         if (operation.value is State.Busy) return
         val app = context.applicationContext
         operation.value = State.AuthorizingDrive
         viewModelScope.launch {
             try {
-                val result = DriveAuthorization.request(app)
+                val saved = if (action == DriveAction.SYNC) DriveAccount.load(DriveAccount.preferences(app)) else null
+                val result = DriveAuthorization.request(app, saved)
                 val consent = result.pendingIntent
                 if (consent != null) {
-                    operation.value = State.DriveConsent(consent)
+                    operation.value = State.DriveConsent(consent, action)
                 } else {
-                    syncAuthorizedDrive(app, result)
+                    finishDriveAuthorization(app, result, action)
                 }
             } catch (error: CancellationException) {
                 throw error
@@ -124,11 +135,11 @@ internal class SyncViewModel : ViewModel() {
     }
 
     fun launchDriveConsent(consent: State.DriveConsent) {
-        if (operation.value == consent) operation.value = State.AwaitingDriveConsent
+        if (operation.value == consent) operation.value = State.AwaitingDriveConsent(consent.action)
     }
 
     fun driveConsentResult(context: Context, accepted: Boolean, data: Intent?) {
-        if (operation.value != State.AwaitingDriveConsent) return
+        val pending = operation.value as? State.AwaitingDriveConsent ?: return
         val app = context.applicationContext
         try {
             val authorization = DriveAuthorization.result(app, accepted, data)
@@ -136,7 +147,7 @@ internal class SyncViewModel : ViewModel() {
                 operation.value = State.Failed(Provider.DRIVE, R.string.sync_drive_incomplete)
                 return
             }
-            syncAuthorizedDrive(app, authorization)
+            finishDriveAuthorization(app, authorization, pending.action)
         } catch (error: Exception) {
             driveAuthorizationFailed(error)
         }
@@ -156,13 +167,36 @@ internal class SyncViewModel : ViewModel() {
         operation.value = State.Failed(Provider.DRIVE, message)
     }
 
-    private fun syncAuthorizedDrive(app: Context, result: AuthorizationResult) {
+    private fun finishDriveAuthorization(app: Context, result: AuthorizationResult, action: DriveAction) {
         val token = DriveAuthorization.token(result)
         if (token == null) {
             operation.value = State.Failed(Provider.DRIVE, R.string.sync_drive_permission)
             return
         }
-        runSync(app, Provider.DRIVE) { DriveStore(token) }
+        operation.value = State.AuthorizingDrive
+        viewModelScope.launch {
+            try {
+                val store = DriveStore(token)
+                // Check identity before accessing the library or creating any folder on Drive.
+                val selected = withContext(Dispatchers.IO) { store.account }
+                val prefs = DriveAccount.preferences(app)
+                val saved = DriveAccount.load(prefs)
+                if (action == DriveAction.SYNC && saved != null && saved.id != selected.id) {
+                    operation.value = State.Failed(Provider.DRIVE, R.string.sync_drive_mismatch)
+                    return@launch
+                }
+                selected.save(prefs)
+                when (action) {
+                    DriveAction.SELECT_ACCOUNT -> operation.value = State.Idle
+                    DriveAction.SYNC -> runSync(app, Provider.DRIVE) { store }
+                }
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                Log.w(TAG, "Drive account lookup failed (${error.javaClass.simpleName})")
+                operation.value = State.Failed(Provider.DRIVE, R.string.sync_account_failed)
+            }
+        }
     }
 
     private fun runSync(app: Context, provider: Provider, createStore: () -> CloudStore) {

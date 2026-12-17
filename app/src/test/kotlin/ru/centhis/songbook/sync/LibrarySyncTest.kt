@@ -178,6 +178,87 @@ class LibrarySyncTest {
         }
     }
 
+    @Test fun progressTracksEveryPathIncludingUnchangedAndSkippedFiles() {
+        write("Am", 1000)
+        cloud.put(path, "Dm", 1000)
+        cloud.put("chords/Am.gif", "diagram", 2000)
+        val events = mutableListOf<SyncProgress>()
+        fun exchange() = runBlocking {
+            LibrarySync(library, cloud, history, events::add).run { Choice.SKIP }
+        }
+        assertEquals(SyncReport(0, 1, 0, 1), exchange())
+        assertEquals(listOf(SyncStage.LOCAL_LIST, SyncStage.CLOUD_LIST, SyncStage.CHECK,
+            SyncStage.CHECK, SyncStage.DOWNLOAD, SyncStage.SAVING), events.map { it.stage })
+        assertEquals(SyncProgress(SyncStage.DOWNLOAD, 1, 2, "chords/Am.gif"), events[4])
+        assertEquals(SyncProgress(SyncStage.SAVING, 2, 2), events.last())
+        events.clear()
+        exchange()
+        assertEquals(listOf(0, 1), events.filter { it.stage == SyncStage.CHECK }.map { it.completed })
+        assertFalse(events.any { it.stage == SyncStage.DOWNLOAD })
+    }
+
+    @Test fun failedTransferDoesNotAdvanceProgress() {
+        cloud.put(path, "Dm", 1000)
+        cloud.corrupt = true
+        val events = mutableListOf<SyncProgress>()
+        assertThrows(IOException::class.java) {
+            runBlocking { LibrarySync(library, cloud, history, events::add).run { error("Conflict") } }
+        }
+        assertEquals(SyncProgress(SyncStage.DOWNLOAD, 0, 1, path), events.last())
+        assertTrue(history.common.isEmpty())
+    }
+
+    @Test fun androidNamesRoundTripWithoutRenamingCloudEntries() {
+        val original = "songs/Артист/Кто виноват?/a:b.txt"
+        val safe = "songs/Артист/Кто виноват_/a_b.txt"
+        cloud.put(original, "first", 1000)
+        assertEquals(1, sync().downloaded)
+        val file = temp.root.resolve(safe)
+        assertEquals("first", file.readText())
+        assertEquals(SyncReport(0, 0, 0, 0), sync())
+        file.writeText("local")
+        assertTrue(file.setLastModified(3000))
+        file.resolveSibling("new.mp3").writeText("audio")
+        assertEquals(2, sync().uploaded)
+        assertEquals("local", cloud.contents[original])
+        assertEquals("audio", cloud.contents["songs/Артист/Кто виноват?/new.mp3"])
+        assertFalse(cloud.contents.containsKey(safe))
+        cloud.put(original, "remote", 5000)
+        assertEquals(1, sync().downloaded)
+        assertEquals("remote", file.readText())
+        assertTrue(file.delete())
+        assertEquals(1, sync().deleted)
+        assertFalse(cloud.contents.containsKey(original))
+    }
+
+    @Test fun ambiguousFoldersAreSkippedWithoutDeletingOrMerging() {
+        val first = "songs/A/title?/a.txt"
+        val second = "songs/A/title*/b.txt"
+        cloud.put(first, "A", 1000)
+        sync()
+        cloud.put(second, "B", 2000)
+        cloud.put("chords/C.gif", "diagram", 3000)
+        val report = sync()
+        assertEquals(2, report.skipped)
+        assertEquals(setOf(first, second), report.blocked.toSet())
+        assertEquals(1, report.downloaded)
+        assertFalse(temp.root.resolve("songs/A/title_/b.txt").exists())
+        cloud.contents.remove(second)
+        cloud.contents.remove(first)
+        assertEquals(1, sync().deleted)
+    }
+
+    @Test fun existingUnrelatedUnderscoreFileIsNeverOverwritten() {
+        val original = "chords/A?.gif"
+        val existing = temp.root.resolve("chords/A_.gif")
+        existing.parentFile.mkdirs()
+        existing.writeText("local")
+        cloud.put(original, "remote", existing.lastModified() + 10000)
+        assertEquals(listOf(original), sync().blocked)
+        assertEquals("local", existing.readText())
+        assertEquals(mapOf(original to "remote"), cloud.contents)
+    }
+
     private class MemoryCloud(override val hashKind: HashKind = HashKind.MD5) : CloudStore {
         override val accountKey = "test"
         val contents = mutableMapOf<String, String>()

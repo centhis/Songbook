@@ -27,6 +27,7 @@ import ru.centhis.songbook.sync.Choice
 import ru.centhis.songbook.sync.CloudStore
 import ru.centhis.songbook.sync.Conflict
 import ru.centhis.songbook.sync.SyncReport
+import ru.centhis.songbook.sync.SyncProgress
 import ru.centhis.songbook.sync.syncLibrary
 
 internal class SyncViewModel : ViewModel() {
@@ -42,9 +43,17 @@ internal class SyncViewModel : ViewModel() {
         data object AuthorizingDrive : Busy
         data class DriveConsent(val intent: PendingIntent) : Busy
         data object AwaitingDriveConsent : Busy
-        data class Running(val provider: Provider, val prompt: FileConflict? = null) : Busy
+        data class Running(
+            val provider: Provider,
+            val progress: SyncProgress = SyncProgress(),
+            val prompt: FileConflict? = null,
+        ) : Busy
         data class Finished(val provider: Provider, val report: SyncReport) : State
-        data class Failed(val provider: Provider, @StringRes val message: Int) : State
+        data class Failed(
+            val provider: Provider,
+            @StringRes val message: Int,
+            val progress: SyncProgress? = null,
+        ) : State
     }
 
     class FileConflict(val conflict: Conflict) {
@@ -160,19 +169,30 @@ internal class SyncViewModel : ViewModel() {
                     operation.value = State.Failed(provider, R.string.folder_error)
                     return@launch
                 }
-                val report = syncLibrary(app, createStore) { conflict ->
+                val report = syncLibrary(app, createStore, { progress ->
+                    operation.value = State.Running(provider, progress)
+                }) { conflict ->
                     withContext(Dispatchers.Main.immediate) {
                         val prompt = FileConflict(conflict)
-                        operation.value = State.Running(provider, prompt)
-                        prompt.choice.await().also { operation.value = State.Running(provider) }
+                        val current = operation.value as State.Running
+                        operation.value = current.copy(prompt = prompt)
+                        prompt.choice.await().also { operation.value = current }
                     }
                 }
                 operation.value = State.Finished(provider, report)
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {
-                Log.w(TAG, "${provider.name} sync failed (${error.javaClass.simpleName})")
-                operation.value = State.Failed(provider, R.string.sync_failed)
+                val progress = (operation.value as? State.Running)?.progress
+                // Log the source location without exposing credentials, paths or server responses.
+                val source = error.stackTrace.firstOrNull { it.className.startsWith("ru.centhis.songbook.") }
+                Log.w(TAG, "${provider.name} sync failed at ${progress?.stage} (${error.javaClass.simpleName}, $source)")
+                val message = when (error) {
+                    is java.net.SocketException, is java.net.SocketTimeoutException,
+                    is java.net.UnknownHostException, is com.dropbox.core.NetworkIOException -> R.string.sync_network_error
+                    else -> R.string.sync_failed
+                }
+                operation.value = State.Failed(provider, message, progress)
             }
         }
     }

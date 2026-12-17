@@ -137,6 +137,18 @@
                 android:textAppearance="@style/SettingsDetail"
                 android:visibility="gone" />
 
+            <com.google.android.material.progressindicator.LinearProgressIndicator
+                android:id="@+id/dbxProgress"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:importantForAccessibility="no"
+                android:visibility="gone"
+                app:indicatorColor="@color/sb_accent"
+                app:trackColor="@color/sb_control"
+                app:trackCornerRadius="3dp"
+                app:trackThickness="6dp" />
+
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/dbxDisconnect"
                 style="@style/Widget.MaterialComponents.Button.TextButton"
@@ -192,6 +204,18 @@
                 android:accessibilityLiveRegion="polite"
                 android:textAppearance="@style/SettingsDetail"
                 android:visibility="gone" />
+
+            <com.google.android.material.progressindicator.LinearProgressIndicator
+                android:id="@+id/driveProgress"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:importantForAccessibility="no"
+                android:visibility="gone"
+                app:indicatorColor="@color/sb_accent"
+                app:trackColor="@color/sb_control"
+                app:trackCornerRadius="3dp"
+                app:trackThickness="6dp" />
         </LinearLayout>
 
         <LinearLayout

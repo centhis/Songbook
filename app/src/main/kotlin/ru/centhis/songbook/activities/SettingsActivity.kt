@@ -22,6 +22,7 @@ import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import com.google.android.material.progressindicator.LinearProgressIndicator
 import java.text.DateFormat
 import java.util.Date
 import kotlinx.coroutines.CancellationException
@@ -34,6 +35,8 @@ import ru.centhis.songbook.data.SettingsContract
 import ru.centhis.songbook.databinding.ActivitySettingsBinding
 import ru.centhis.songbook.dropbox.DropboxActivity
 import ru.centhis.songbook.sync.Choice
+import ru.centhis.songbook.sync.SyncProgress
+import ru.centhis.songbook.sync.SyncStage
 
 internal fun AppCompatActivity.openFolderSettings() {
     if (isFinishing) return
@@ -195,16 +198,59 @@ class SettingsActivity : DropboxActivity() {
             State.IdentifyingDropbox -> Provider.DROPBOX to getString(R.string.sync_checking_account)
             State.AuthorizingDrive, is State.DriveConsent, State.AwaitingDriveConsent ->
                 Provider.DRIVE to getString(R.string.sync_authorizing)
-            is State.Running -> state.provider to getString(R.string.sync_running)
-            is State.Failed -> state.provider to getString(state.message)
+            is State.Running -> state.provider to syncProgressText(state.progress)
+            is State.Failed -> state.provider to listOfNotNull(
+                state.progress?.let(::syncProgressText),
+                getString(state.message),
+            ).joinToString("\n")
             is State.Finished -> with(state.report) {
-                state.provider to getString(R.string.sync_report, uploaded, downloaded, deleted, skipped)
+                val summary = getString(R.string.sync_report, uploaded, downloaded, deleted, skipped)
+                val blockedFiles = blocked.takeIf { it.isNotEmpty() }?.let {
+                    getString(R.string.sync_blocked_files, it.joinToString("\n"))
+                }
+                state.provider to listOfNotNull(summary, blockedFiles).joinToString("\n\n")
             }
         }
         binding.dbxStatus.text = status?.takeIf { it.first == Provider.DROPBOX }?.second
         binding.driveStatus.text = status?.takeIf { it.first == Provider.DRIVE }?.second
         binding.dbxStatus.isVisible = !binding.dbxStatus.text.isNullOrEmpty()
         binding.driveStatus.isVisible = !binding.driveStatus.text.isNullOrEmpty()
+
+        val running = state as? State.Running
+        renderSyncProgress(binding.dbxProgress, running?.takeIf { it.provider == Provider.DROPBOX }?.progress)
+        renderSyncProgress(binding.driveProgress, running?.takeIf { it.provider == Provider.DRIVE }?.progress)
+    }
+
+    private fun syncProgressText(progress: SyncProgress): String {
+        val stage = getString(when (progress.stage) {
+            SyncStage.PREPARING -> R.string.sync_stage_preparing
+            SyncStage.LOCAL_LIST -> R.string.sync_stage_local_list
+            SyncStage.CLOUD_LIST -> R.string.sync_stage_cloud_list
+            SyncStage.CHECK -> R.string.sync_stage_check
+            SyncStage.UPLOAD -> R.string.sync_stage_upload
+            SyncStage.DOWNLOAD -> R.string.sync_stage_download
+            SyncStage.DELETE -> R.string.sync_stage_delete
+            SyncStage.SAVING -> R.string.sync_stage_saving
+        })
+        val status = if (progress.total == 0) {
+            getString(R.string.sync_progress_waiting, stage)
+        } else {
+            getString(R.string.sync_progress_count, stage, progress.completed, progress.total)
+        }
+        return listOfNotNull(status, progress.path).joinToString("\n")
+    }
+
+    private fun renderSyncProgress(indicator: LinearProgressIndicator, progress: SyncProgress?) {
+        if (progress == null) {
+            indicator.isVisible = false
+            return
+        }
+        indicator.isIndeterminate = progress.total == 0
+        if (!indicator.isIndeterminate) {
+            indicator.max = progress.total
+            indicator.setProgressCompat(progress.completed, false)
+        }
+        indicator.isVisible = true
     }
 
     private fun renderConflict(state: State.Running?) {

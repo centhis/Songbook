@@ -16,6 +16,7 @@ private val running = Mutex()
 internal suspend fun syncLibrary(
     context: Context,
     createStore: () -> CloudStore,
+    progress: (SyncProgress) -> Unit,
     resolve: suspend (Conflict) -> Choice,
 ): SyncReport = withContext(libraryWrites) {
     if (!running.tryLock()) throw IOException("Synchronization already running")
@@ -26,7 +27,7 @@ internal suspend fun syncLibrary(
         val files = HistoryFiles(context.noBackupFilesDir, library.root.path, store.accountKey)
         val history = files.load()
         try {
-            LibrarySync(library, store, history).run { conflict ->
+            LibrarySync(library, store, history, progress).run { conflict ->
                 val decision = resolve(conflict)
                 if (LibraryLocation.selected(context)?.toString() != library.root.path ||
                     !LibraryLocation.available(context)) throw IOException("Library changed")
@@ -45,16 +46,20 @@ internal class LibrarySync(
     private val library: SongLibrary,
     private val store: CloudStore,
     private val history: SyncHistory,
+    private val progress: (SyncProgress) -> Unit = {},
 ) {
     private data class Local(val file: LibraryFile, val hash: String, val modified: Long)
 
     suspend fun run(resolve: suspend (Conflict) -> Choice): SyncReport {
+        progress(SyncProgress(SyncStage.LOCAL_LIST))
         val local = library.files().asIterable().index { library.relative(it) }
-        val remote = store.list().index { it.path }
+        progress(SyncProgress(SyncStage.CLOUD_LIST))
+        val cloud = CloudPaths(store.list().index(allowBackslash = true) { it.path }.values, local.keys, history)
+        val remote = cloud.byPhoneName
         val localDirs = directories(local.values.map(library::relative))
-        val remoteDirs = directories(remote.values.map { it.path })
+        val remoteDirs = directories(remote.keys)
         val paths = local.keys + remote.keys
-        if (paths.any { it in localDirs || it in remoteDirs }) throw IOException("File and directory name conflict")
+        if (paths.any { it !in cloud.blocked && (it in localDirs || it in remoteDirs) }) throw IOException("File and directory name conflict")
         val active = paths.mapTo(hashSetOf(), ::key)
         history.common.keys.retainAll(active)
         history.downloads.keys.retainAll(active)
@@ -63,11 +68,17 @@ internal class LibrarySync(
         var deleted = 0
         var skipped = 0
 
-        for (name in paths) {
+        for ((completed, name) in paths.withIndex()) {
             currentCoroutineContext().ensureActive()
+            if (name in cloud.blocked) {
+                progress(SyncProgress(SyncStage.CHECK, completed, paths.size, cloud.blocked.getValue(name).first()))
+                continue
+            }
             val id = key(name)
             val there = remote[name]
             val path = local[name]?.let(library::relative) ?: requireNotNull(there).path
+            fun report(stage: SyncStage) = progress(SyncProgress(stage, completed, paths.size, path))
+            report(SyncStage.CHECK)
             val here = local[name]?.let { inspect(it, id) }
             val previous = history.common[id]
             if (here != null && here.hash == there?.hash) {
@@ -91,24 +102,27 @@ internal class LibrarySync(
                 continue
             }
             // Resolve afresh: entries returned by a tree listing have cached metadata.
-            val localPath = if (here == null) localDirs.align(path) else path
+            val localPath = if (here == null) localDirs.align(phonePath(path)) else path
             val target = library.managedFile(localPath) ?: throw IOException("Invalid path")
             verifyLocal(target, here)
             when {
                 choice == Choice.LOCAL && here != null -> {
+                    report(SyncStage.UPLOAD)
                     val result = target.inputStream().use {
-                        store.upload(there?.path ?: remoteDirs.align(path), there, here.modified, here.file.size, it)
+                        store.upload(there?.path ?: cloud.uploadPath(path), there, here.modified, here.file.size, it)
                     }
                     if (result.hash != here.hash) throw IOException("Upload checksum mismatch")
                     history.common[id] = here.hash
                     uploaded++
                 }
                 choice == Choice.REMOTE && there != null -> {
+                    report(SyncStage.DOWNLOAD)
                     download(target, here, there, id)
                     history.common[id] = there.hash
                     downloaded++
                 }
                 else -> {
+                    report(SyncStage.DELETE)
                     if (here != null) deleteLocal(target) else store.delete(requireNotNull(there))
                     history.common.remove(id)
                     history.downloads.remove(id)
@@ -116,7 +130,9 @@ internal class LibrarySync(
                 }
             }
         }
-        return SyncReport(uploaded, downloaded, deleted, skipped)
+        progress(SyncProgress(SyncStage.SAVING, paths.size, paths.size))
+        val blocked = cloud.blocked.values.flatten()
+        return SyncReport(uploaded, downloaded, deleted, skipped + blocked.size, blocked)
     }
 
     private fun inspect(file: LibraryFile, id: String): Local {
@@ -164,7 +180,7 @@ internal class LibrarySync(
 
     // Android and Dropbox can match names ignoring case. Drive can create a second
     // folder instead, so use the spelling already present on the destination.
-    private fun directories(paths: List<String>): Map<String, String> = buildMap {
+    private fun directories(paths: Collection<String>): Map<String, String> = buildMap {
         for (path in paths) {
             var parent = path.substringBeforeLast('/')
             while (parent.isNotEmpty()) {
@@ -187,12 +203,12 @@ internal class LibrarySync(
         return path
     }
 
-    private fun <T> Iterable<T>.index(pathOf: (T) -> String): Map<String, T> {
+    private fun <T> Iterable<T>.index(allowBackslash: Boolean = false, pathOf: (T) -> String): Map<String, T> {
         val result = linkedMapOf<String, T>()
         for (file in this) {
             val path = pathOf(file)
             if (temporary.matches(path.substringAfterLast('/'))) continue
-            if (library.managedFile(path) == null || '\\' in path ||
+            if (library.managedFile(path) == null || (!allowBackslash && '\\' in path) ||
                 result.put(path.lowercase(), file) != null) throw IOException("Invalid or duplicate path")
         }
         return result

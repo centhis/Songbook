@@ -9,4 +9,14 @@ internal data class SyncReport(
     val downloaded: Int,
     val deleted: Int,
     val skipped: Int,
+    val blocked: List<String> = emptyList(),
+)
+
+internal enum class SyncStage { PREPARING, LOCAL_LIST, CLOUD_LIST, CHECK, UPLOAD, DOWNLOAD, DELETE, SAVING }
+
+internal data class SyncProgress(
+    val stage: SyncStage = SyncStage.PREPARING,
+    val completed: Int = 0,
+    val total: Int = 0,
+    val path: String? = null,
 )

@@ -13,13 +13,18 @@ import ru.centhis.songbook.data.SongLibrary
 import ru.centhis.songbook.sync.*
 
 class SyncStorageTest {
-    @Test fun downloadedEditTimeSurvivesReopeningTheSelectedTree() = runBlocking<Unit> {
+    @Test fun downloadedEditTimeSurvivesReopeningTheSelectedTree() =
+        checkRoundTrip("songs/Тест/Песня/text.txt")
+
+    @Test fun incompatibleCloudNamesSurviveReopeningTheSelectedTree() =
+        checkRoundTrip("songs/Тест/Песня?/a:b.txt", "songs/Тест/Песня_/a_b.txt")
+
+    private fun checkRoundTrip(path: String, localPath: String = path) = runBlocking<Unit> {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         assumeTrue(LibraryLocation.available(context))
         val name = "SyncTest-${UUID.randomUUID()}"
         val root = LibraryLocation.root(context).resolve(name)
         val state = context.noBackupFilesDir.resolve(name)
-        val path = "songs/Тест/Песня/text.txt"
         var editTime = 1000L
         var text = "Am"
         var deleted = false
@@ -31,7 +36,10 @@ class SyncStorageTest {
             override fun download(file: RemoteFile, output: OutputStream) = output.write(text.encodeToByteArray())
             override fun upload(path: String, previous: RemoteFile?, modified: Long, size: Long, input: InputStream) =
                 error("Download time must not win")
-            override fun delete(file: RemoteFile) { deleted = true }
+            override fun delete(file: RemoteFile) {
+                assertEquals(path, file.path)
+                deleted = true
+            }
         }
         suspend fun sync(): SyncReport {
             val history = HistoryFiles(state, root.path, cloud.accountKey)
@@ -50,10 +58,10 @@ class SyncStorageTest {
             text = "Dm"
             editTime = 2000L
             assertEquals(1, sync().downloaded)
-            assertEquals(text, root.descendant(path).readText())
+            assertEquals(text, root.descendant(localPath).readText())
             assertTrue(HistoryFiles(state, root.path, "another-account").load().common.isEmpty())
             assertTrue(HistoryFiles(state, "another-root", cloud.accountKey).load().common.isEmpty())
-            root.descendant(path).delete()
+            root.descendant(localPath).delete()
             assertEquals(1, sync().deleted)
             assertTrue(deleted)
         } finally {

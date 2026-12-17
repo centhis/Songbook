@@ -1,7 +1,11 @@
 package ru.centhis.songbook.sync
 
 import android.content.Context
+import java.io.DataInputStream
 import java.io.IOException
+import java.io.InputStream
+import java.net.SocketException
+import java.net.SocketTimeoutException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.sync.Mutex
@@ -68,65 +72,80 @@ internal class LibrarySync(
         var deleted = 0
         var skipped = 0
 
-        for ((completed, name) in paths.withIndex()) {
-            currentCoroutineContext().ensureActive()
-            if (name in cloud.blocked) {
-                progress(SyncProgress(SyncStage.CHECK, completed, paths.size, cloud.blocked.getValue(name).first()))
-                continue
-            }
-            val id = key(name)
-            val there = remote[name]
-            val path = local[name]?.let(library::relative) ?: requireNotNull(there).path
-            fun report(stage: SyncStage) = progress(SyncProgress(stage, completed, paths.size, path))
-            report(SyncStage.CHECK)
-            val here = local[name]?.let { inspect(it, id) }
-            val previous = history.common[id]
-            if (here != null && here.hash == there?.hash) {
-                history.common[id] = here.hash
-                continue
-            }
-
-            val choice = when {
-                here == null && previous == null -> Choice.REMOTE
-                there == null && previous == null -> Choice.LOCAL
-                here == null && there?.hash == previous -> Choice.LOCAL
-                there == null && here?.hash == previous -> Choice.REMOTE
-                here != null && there != null && here.modified > 0 && there.modified > 0 &&
-                    here.modified != there.modified ->
-                    if (here.modified > there.modified) Choice.LOCAL else Choice.REMOTE
-                else -> resolve(Conflict(path, here?.modified, there?.modified))
-            }
-            currentCoroutineContext().ensureActive()
-            if (choice == Choice.SKIP) {
-                skipped++
-                continue
-            }
-            // Resolve afresh: entries returned by a tree listing have cached metadata.
-            val localPath = if (here == null) localDirs.align(phonePath(path)) else path
-            val target = library.managedFile(localPath) ?: throw IOException("Invalid path")
-            verifyLocal(target, here)
-            when {
-                choice == Choice.LOCAL && here != null -> {
-                    report(SyncStage.UPLOAD)
-                    val result = target.inputStream().use {
-                        store.upload(there?.path ?: cloud.uploadPath(path), there, here.modified, here.file.size, it)
-                    }
-                    if (result.hash != here.hash) throw IOException("Upload checksum mismatch")
+        TransferQueue(progress).use { transfers ->
+            for ((index, name) in paths.withIndex()) {
+                currentCoroutineContext().ensureActive()
+                transfers.collectReady()
+                val completed = index - transfers.size
+                if (name in cloud.blocked) {
+                    progress(SyncProgress(SyncStage.CHECK, completed, paths.size, cloud.blocked.getValue(name).first()))
+                    continue
+                }
+                val id = key(name)
+                val there = remote[name]
+                val path = local[name]?.let(library::relative) ?: requireNotNull(there).path
+                fun status(stage: SyncStage) = SyncProgress(stage, index - transfers.size, paths.size, path)
+                progress(status(SyncStage.CHECK))
+                val here = local[name]?.let { inspect(it, id) }
+                val previous = history.common[id]
+                if (here != null && here.hash == there?.hash) {
                     history.common[id] = here.hash
-                    uploaded++
+                    continue
                 }
-                choice == Choice.REMOTE && there != null -> {
-                    report(SyncStage.DOWNLOAD)
-                    download(target, here, there, id)
-                    history.common[id] = there.hash
-                    downloaded++
+
+                val choice = when {
+                    here == null && previous == null -> Choice.REMOTE
+                    there == null && previous == null -> Choice.LOCAL
+                    here == null && there?.hash == previous -> Choice.LOCAL
+                    there == null && here?.hash == previous -> Choice.REMOTE
+                    here != null && there != null && here.modified > 0 && there.modified > 0 &&
+                        here.modified != there.modified ->
+                        if (here.modified > there.modified) Choice.LOCAL else Choice.REMOTE
+                    else -> {
+                        transfers.drain()
+                        resolve(Conflict(path, here?.modified, there?.modified))
+                    }
                 }
-                else -> {
-                    report(SyncStage.DELETE)
-                    if (here != null) deleteLocal(target) else store.delete(requireNotNull(there))
-                    history.common.remove(id)
-                    history.downloads.remove(id)
-                    deleted++
+                currentCoroutineContext().ensureActive()
+                if (choice == Choice.SKIP) {
+                    skipped++
+                    continue
+                }
+                // Resolve afresh: entries returned by a tree listing have cached metadata.
+                val localPath = if (here == null) localDirs.align(phonePath(path)) else path
+                val target = library.managedFile(localPath) ?: throw IOException("Invalid path")
+                when {
+                    choice == Choice.LOCAL && here != null -> {
+                        transfers.submit(status(SyncStage.UPLOAD), {
+                            val result = uploadSource(target, here).use {
+                                store.upload(there?.path ?: cloud.uploadPath(path), there, here.modified, here.file.size, it)
+                            }
+                            if (result.hash != here.hash) throw IOException("Upload checksum mismatch")
+                        }) {
+                            history.common[id] = here.hash
+                            uploaded++
+                        }
+                    }
+                    choice == Choice.REMOTE && there != null -> {
+                        // Siblings can share a new directory. Create it once on the writer.
+                        target.parentFile?.mkdirs()
+                        transfers.submit(status(SyncStage.DOWNLOAD), {
+                            download(target, here, there)
+                        }) { stamp ->
+                            history.downloads[id] = stamp
+                            history.common[id] = there.hash
+                            downloaded++
+                        }
+                    }
+                    else -> {
+                        transfers.drain()
+                        progress(status(SyncStage.DELETE))
+                        verifyLocal(target, here)
+                        if (here != null) deleteLocal(target) else store.delete(requireNotNull(there))
+                        history.common.remove(id)
+                        history.downloads.remove(id)
+                        deleted++
+                    }
                 }
             }
         }
@@ -136,15 +155,35 @@ internal class LibrarySync(
     }
 
     private fun inspect(file: LibraryFile, id: String): Local {
-        val hash = file.inputStream().fingerprint(store.hashKind)
-        val stamp = history.downloads[id]
         val modified = file.modified
-        if (stamp != null && stamp.written == modified) {
-            val md5 = if (store.hashKind == HashKind.MD5) hash else file.inputStream().fingerprint(HashKind.MD5)
-            if (stamp.md5 == md5) return Local(file, hash, stamp.edited)
-        }
+        val stamp = history.downloads[id]?.takeIf { it.written == modified }
+        // When Dropbox needs its block digest and a download stamp needs MD5,
+        // feed both digests from one read of the document provider.
+        val md5 = if (stamp != null && store.hashKind != HashKind.MD5) ContentHash(HashKind.MD5) else null
+        val digest = ContentHash(store.hashKind, md5)
+        file.inputStream().use { it.copyTo(digest, 64 * 1024) }
+        val hash = digest.finish()
+        if (stamp != null && stamp.md5 == (md5?.finish() ?: hash)) return Local(file, hash, stamp.edited)
         history.downloads.remove(id)
         return Local(file, hash, modified)
+    }
+
+    private fun uploadSource(target: LibraryFile, expected: Local): InputStream {
+        val size = expected.file.size
+        if (size !in 0L..SNAPSHOT_LIMIT) {
+            verifyLocal(target, expected)
+            return target.inputStream()
+        }
+        // Upload the exact small snapshot just verified, without reopening its URI.
+        val bytes = ByteArray(size.toInt())
+        DataInputStream(target.inputStream()).use {
+            it.readFully(bytes)
+            if (it.read() != -1) throw IOException("Local file grew during sync")
+        }
+        if (bytes.inputStream().fingerprint(store.hashKind) != expected.hash) {
+            throw IOException("Local file changed during sync")
+        }
+        return bytes.inputStream()
     }
 
     private fun verifyLocal(target: LibraryFile, expected: Local?) {
@@ -153,8 +192,19 @@ internal class LibrarySync(
         if (!unchanged) throw IOException("Local file changed during sync")
     }
 
-    private fun download(target: LibraryFile, here: Local?, remote: RemoteFile, id: String) {
-        target.parentFile?.mkdirs()
+    private fun download(target: LibraryFile, here: Local?, remote: RemoteFile): DownloadStamp {
+        verifyLocal(target, here)
+        try {
+            return downloadOnce(target, here, remote)
+        } catch (error: IOException) {
+            if (error !is SocketTimeoutException && error !is SocketException) throw error
+            // The provider discarded the partial staging file. Recheck before starting over.
+            verifyLocal(target, here)
+            return downloadOnce(target, here, remote)
+        }
+    }
+
+    private fun downloadOnce(target: LibraryFile, here: Local?, remote: RemoteFile): DownloadStamp {
         var checksum = ""
         target.write(replace = here != null) { output ->
             val md5 = ContentHash(HashKind.MD5, output)
@@ -165,7 +215,7 @@ internal class LibrarySync(
             checksum = if (md5 === check) hash else md5.finish()
             verifyLocal(target, here)
         }
-        history.downloads[id] = DownloadStamp(target.modified, remote.modified, checksum)
+        return DownloadStamp(target.modified, remote.modified, checksum)
     }
 
     private fun deleteLocal(target: LibraryFile) {
@@ -215,6 +265,7 @@ internal class LibrarySync(
     }
 
     private companion object {
+        const val SNAPSHOT_LIMIT = 256L * 1024
         val temporary = Regex("""songbook-[0-9a-f-]{36}\.(tmp|bak)""")
     }
 }

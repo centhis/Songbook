@@ -251,12 +251,123 @@ class LibrarySyncTest {
     @Test fun existingUnrelatedUnderscoreFileIsNeverOverwritten() {
         val original = "chords/A?.gif"
         val existing = temp.root.resolve("chords/A_.gif")
-        existing.parentFile.mkdirs()
+        requireNotNull(existing.parentFile).mkdirs()
         existing.writeText("local")
         cloud.put(original, "remote", existing.lastModified() + 10000)
         assertEquals(listOf(original), sync().blocked)
         assertEquals("local", existing.readText())
         assertEquals(mapOf(original to "remote"), cloud.contents)
+    }
+
+    @Test fun independentTransfersOverlapButNeverExceedThree() {
+        val active = java.util.concurrent.atomic.AtomicInteger()
+        val peak = java.util.concurrent.atomic.AtomicInteger()
+        val ready = java.util.concurrent.CountDownLatch(3)
+        val events = mutableListOf<SyncProgress>()
+        repeat(12) { cloud.put("songs/A/S/$it.txt", "file$it", 1000) }
+        val delayed = object : CloudStore by cloud {
+            override fun download(file: RemoteFile, output: OutputStream) {
+                val count = active.incrementAndGet()
+                peak.updateAndGet { maxOf(count, it) }
+                ready.countDown()
+                assertTrue(ready.await(3, java.util.concurrent.TimeUnit.SECONDS))
+                cloud.download(file, output)
+                active.decrementAndGet()
+            }
+        }
+        val report = runBlocking {
+            LibrarySync(library, delayed, history, events::add).run { error("Conflict") }
+        }
+        assertEquals(3, peak.get())
+        assertEquals(12, report.downloaded)
+        assertEquals(12, history.downloads.size)
+        assertTrue(events.zipWithNext().all { (a, b) -> a.completed <= b.completed })
+        assertEquals(12, events.last().completed)
+        assertEquals(SyncReport(0, 0, 0, 0), sync())
+    }
+
+    @Test fun failureDrainsStartedUploadsAndPreservesOnlySuccessfulHistory() {
+        val started = java.util.concurrent.CountDownLatch(3)
+        val failed = "songs/A/0.txt"
+        val events = mutableListOf<SyncProgress>()
+        repeat(3) {
+            val file = temp.root.resolve("songs/A/$it.txt")
+            requireNotNull(file.parentFile).mkdirs()
+            file.writeText("text$it")
+        }
+        val partial = object : CloudStore by cloud {
+            override fun upload(path: String, previous: RemoteFile?, modified: Long, size: Long, input: InputStream): RemoteFile {
+                started.countDown()
+                assertTrue(started.await(3, java.util.concurrent.TimeUnit.SECONDS))
+                if (path == failed) throw IOException("Failed upload")
+                return synchronized(cloud) { cloud.upload(path, previous, modified, size, input) }
+            }
+        }
+        assertThrows(IOException::class.java) {
+            runBlocking { LibrarySync(library, partial, history, events::add).run { error("Conflict") } }
+        }
+        assertEquals(failed, events.last().path)
+        assertEquals(2, history.common.size)
+        assertEquals(1, sync().uploaded)
+    }
+
+    @Test fun conflictsWaitForInFlightTransfers() {
+        cloud.put("chords/A.gif", "A", 1000)
+        cloud.put("chords/B.gif", "B", 1000)
+        sync()
+        cloud.contents.remove("chords/B.gif")
+        temp.root.resolve("chords/B.gif").writeText("new")
+        cloud.put("chords/A.gif", "updated", 2000)
+        val inFlight = java.util.concurrent.atomic.AtomicBoolean()
+        val delayed = object : CloudStore by cloud {
+            override fun download(file: RemoteFile, output: OutputStream) {
+                inFlight.set(true)
+                try { cloud.download(file, output) } finally { inFlight.set(false) }
+            }
+        }
+        val report = runBlocking {
+            LibrarySync(library, delayed, history).run {
+                assertFalse(inFlight.get())
+                Choice.SKIP
+            }
+        }
+        assertEquals(SyncReport(0, 1, 0, 1), report)
+    }
+
+    @Test fun timeoutRestartsDownloadWithFreshStagingFile() {
+        cloud.put(path, "complete", 1000)
+        var attempts = 0
+        val flaky = object : CloudStore by cloud {
+            override fun download(file: RemoteFile, output: OutputStream) {
+                if (++attempts == 1) {
+                    output.write("partial".encodeToByteArray())
+                    throw java.net.SocketTimeoutException()
+                }
+                cloud.download(file, output)
+            }
+        }
+        val report = runBlocking { LibrarySync(library, flaky, history).run { error("Conflict") } }
+        assertEquals(2, attempts)
+        assertEquals("complete", local.readText())
+        assertEquals(1, report.downloaded)
+    }
+
+    @Test fun uploadTimeoutNeverReplaysAnAmbiguousWrite() {
+        write("Am", 1000)
+        var attempts = 0
+        val flaky = object : CloudStore by cloud {
+            override fun upload(path: String, previous: RemoteFile?, modified: Long, size: Long, input: InputStream): RemoteFile {
+                attempts++
+                cloud.upload(path, previous, modified, size, input)
+                throw java.net.SocketTimeoutException()
+            }
+        }
+        assertThrows(java.net.SocketTimeoutException::class.java) {
+            runBlocking { LibrarySync(library, flaky, history).run { error("Conflict") } }
+        }
+        assertEquals(1, attempts)
+        assertTrue(history.common.isEmpty())
+        assertEquals(SyncReport(0, 0, 0, 0), sync())
     }
 
     private class MemoryCloud(override val hashKind: HashKind = HashKind.MD5) : CloudStore {
@@ -266,7 +377,7 @@ class LibrarySyncTest {
         var listFailed = false
         var corrupt = false
 
-        fun put(path: String, content: String, time: Long): RemoteFile {
+        @Synchronized fun put(path: String, content: String, time: Long): RemoteFile {
             contents[path] = content
             dates[path] = time
             return metadata(path)

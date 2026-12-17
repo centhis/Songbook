@@ -23,13 +23,22 @@ import ru.centhis.songbook.sync.libraryFolders
 
 internal class DropboxStore(client: DbxClientV2) : CloudStore {
     private val files = client.files()
+    private val knownFolders = mutableSetOf<String>()
     private val account by lazy { client.users().currentAccount }
     override val accountKey: String get() = "dropbox:${account.accountId}"
     val accountLabel: String get() = account.email
     override val hashKind = HashKind.DROPBOX
 
-    override fun list(): List<RemoteFile> = libraryFolders.flatMap { root ->
-        val folder = findFolder("/$root") ?: return@flatMap emptyList()
+    override fun list(): List<RemoteFile> = synchronized(knownFolders) {
+        knownFolders.clear()
+        val listedFolders = mutableSetOf<String>()
+        libraryFolders.flatMap { root -> listRoot(root, listedFolders) }.also {
+            knownFolders.addAll(listedFolders)
+        }
+    }
+
+    private fun listRoot(root: String, listedFolders: MutableSet<String>): List<RemoteFile> {
+        val folder = findFolder("/$root") ?: return emptyList()
         val entries = mutableMapOf<String, Metadata>()
         var page = files.listFolderBuilder("/$root").withRecursive(true).start()
         while (true) {
@@ -41,21 +50,24 @@ internal class DropboxStore(client: DbxClientV2) : CloudStore {
         }
 
         val rootKey = mountedPath(folder)
-        entries.values.filterIsInstance<FileMetadata>().map { file ->
-            // Only the final component of pathDisplay is guaranteed to have the correct case.
+        val rootPrefix = "$rootKey/"
+        // Only the final component of pathDisplay is guaranteed to have the correct case.
+        val folderPaths = mutableMapOf(rootKey to "/$root")
+        val folders = entries.entries.asSequence().filter { it.value is FolderMetadata }
+        for ((key, entry) in folders.sortedBy { it.key.length }) {
+            if (!key.startsWith(rootPrefix)) continue
+            val parentPath = folderPaths[key.substringBeforeLast('/')] ?: continue
+            folderPaths[key] = "$parentPath/${entry.name}"
+        }
+        listedFolders.addAll(folderPaths.values)
+
+        return entries.values.filterIsInstance<FileMetadata>().map { file ->
             val fileKey = mountedPath(file)
-            if (!fileKey.startsWith("$rootKey/")) throw IOException("File outside Dropbox library: $fileKey")
-            val components = fileKey.removePrefix("$rootKey/").split('/')
-            var parent = rootKey
-            val names = mutableListOf(root)
-            for (component in components.dropLast(1)) {
-                parent += "/$component"
-                val ancestor = entries[parent] as? FolderMetadata
-                    ?: throw IOException("Missing Dropbox folder in listing: $parent")
-                names.add(ancestor.name)
-            }
-            names.add(file.name)
-            file.toRemoteFile(names.joinToString("/"))
+            if (!fileKey.startsWith(rootPrefix)) throw IOException("File outside Dropbox library: $fileKey")
+            val parentKey = fileKey.substringBeforeLast('/')
+            val parentPath = folderPaths[parentKey]
+                ?: throw IOException("Missing Dropbox folder in listing: $parentKey")
+            file.toRemoteFile("${parentPath.removePrefix("/")}/${file.name}")
         }
     }
 
@@ -101,16 +113,20 @@ internal class DropboxStore(client: DbxClientV2) : CloudStore {
     }
 
     private fun ensureParents(components: List<String>) {
-        var path = ""
-        for (component in components) {
-            path += "/$component"
-            try {
-                files.createFolderV2(path, false)
-            } catch (error: CreateFolderErrorException) {
-                val detail = error.errorValue
-                if (!detail.isPath || !detail.pathValue.isConflict ||
-                    detail.pathValue.conflictValue != WriteConflictError.FOLDER || findFolder(path) == null
-                ) throw error
+        synchronized(knownFolders) {
+            var path = ""
+            for (component in components) {
+                path += "/$component"
+                if (path in knownFolders) continue
+                try {
+                    files.createFolderV2(path, false)
+                } catch (error: CreateFolderErrorException) {
+                    val detail = error.errorValue
+                    if (!detail.isPath || !detail.pathValue.isConflict ||
+                        detail.pathValue.conflictValue != WriteConflictError.FOLDER || findFolder(path) == null
+                    ) throw error
+                }
+                knownFolders.add(path)
             }
         }
     }

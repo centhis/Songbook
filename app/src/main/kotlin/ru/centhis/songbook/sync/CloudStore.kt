@@ -14,7 +14,10 @@ internal data class RemoteFile(
 
 internal enum class HashKind { DROPBOX, MD5 }
 
-/** Blocking calls on the sync worker. A partial listing must throw, never look like a deletion. */
+/**
+ * A partial listing must throw, never look like a deletion. After listing, independent
+ * uploads and downloads may overlap. Deletions and the next listing run exclusively.
+ */
 internal interface CloudStore {
     val accountKey: String
     val hashKind: HashKind

@@ -8,6 +8,10 @@ import java.io.ByteArrayOutputStream
 import java.io.EOFException
 import java.io.IOException
 import java.time.Instant
+import java.util.Collections
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
@@ -59,6 +63,113 @@ class DropboxStoreTest {
         }
 
         assertThrows(ListFolderContinueErrorException::class.java) { transport.store().list() }
+    }
+
+    @Test
+    fun listingSeedsEmptyFoldersAndRefreshesPreviouslyKnownParents() {
+        val targets = List(3) { "songs/Artist/Set/Title$it.txt" }
+        var listingCount = 0
+        val transport = ScriptedTransport { route, argument ->
+            when (route) {
+                "get_metadata" -> when {
+                    argument.contains("\"/songs\"") -> response(folder("songs", "/songs"))
+                    argument.contains("\"/songs/Artist\"") -> response(folder("Artist", "/songs/artist"))
+                    argument.contains("\"/songs/Artist/Set\"") -> response(folder("Set", "/songs/artist/set"))
+                    else -> missingFolder()
+                }
+                "list_folder" -> {
+                    val entries = if (listingCount++ == 0) {
+                        listOf(folder("Set", "/songs/artist/set"), folder("Artist", "/songs/artist")).joinToString(",")
+                    } else ""
+                    response("""{"entries":[$entries],"cursor":"end","has_more":false}""")
+                }
+                "create_folder_v2" -> when {
+                    listingCount == 1 || argument.contains("\"/songs\"") -> folderConflict()
+                    argument.contains("\"/songs/Artist\"") -> createdFolder("Artist", "/songs/artist")
+                    argument.contains("\"/songs/Artist/Set\"") -> createdFolder("Set", "/songs/artist/set")
+                    else -> error("Unexpected folder $argument")
+                }
+                "upload" -> {
+                    val target = targets.single { argument.contains("\"/$it\"") }
+                    response(metadata(tagged = false, uploadPath = target))
+                }
+                else -> error("Unexpected route $route")
+            }
+        }
+        val store = transport.store()
+
+        assertTrue(store.list().isEmpty())
+        transport.calls.clear()
+        store.upload(targets.first(), null, modified, 3, "new".byteInputStream())
+        assertEquals(listOf("upload"), transport.calls)
+
+        assertTrue(store.list().isEmpty())
+        transport.calls.clear()
+        targets.drop(1).forEach { store.upload(it, null, modified, 3, "new".byteInputStream()) }
+        assertEquals(listOf("create_folder_v2", "create_folder_v2", "upload", "upload"), transport.calls)
+    }
+
+    @Test
+    fun concurrentUploadsShareNewParentsAndOverlapTransfers() {
+        val targets = List(3) { "songs/Artist/Title$it.txt" }
+        val transfers = CountDownLatch(targets.size)
+        val transport = ScriptedTransport { route, argument ->
+            when (route) {
+                "create_folder_v2" -> when {
+                    argument.contains("\"/songs\"") -> createdFolder("songs", "/songs")
+                    argument.contains("\"/songs/Artist\"") -> createdFolder("Artist", "/songs/artist")
+                    else -> error("Unexpected folder $argument")
+                }
+                "upload" -> {
+                    val target = targets.single { argument.contains("\"/$it\"") }
+                    transfers.countDown()
+                    assertTrue(transfers.await(5, TimeUnit.SECONDS))
+                    response(metadata(tagged = false, uploadPath = target))
+                }
+                else -> error("Unexpected route $route")
+            }
+        }
+        val store = transport.store()
+        val workers = Executors.newFixedThreadPool(targets.size)
+        try {
+            val results = targets.map { target ->
+                workers.submit<RemoteFile> { store.upload(target, null, modified, 3, "new".byteInputStream()) }
+            }
+            assertEquals(targets, results.map { it.get(10, TimeUnit.SECONDS).path })
+        } finally {
+            workers.shutdownNow()
+        }
+        assertEquals(listOf("create_folder_v2", "create_folder_v2", "upload", "upload", "upload"), transport.calls)
+    }
+
+    @Test
+    fun listedParentWithDifferentCaseStillRequiresExactName() {
+        val transport = ScriptedTransport { route, argument ->
+            when (route) {
+                "get_metadata" -> when {
+                    argument.contains("\"/songs\"") -> response(folder("songs", "/songs"))
+                    argument.contains("\"/songs/artist\"") -> response(folder("Artist", "/songs/artist"))
+                    else -> missingFolder()
+                }
+                "list_folder" -> response(
+                    """{"entries":[${folder("Artist", "/songs/artist")}],"cursor":"end","has_more":false}"""
+                )
+                "create_folder_v2" -> {
+                    assertTrue(argument.contains("\"/songs/artist\""))
+                    folderConflict()
+                }
+                else -> error("Unexpected route $route")
+            }
+        }
+        val store = transport.store()
+
+        assertTrue(store.list().isEmpty())
+        transport.calls.clear()
+        val error = assertThrows(IOException::class.java) {
+            store.upload("songs/artist/Title.txt", null, modified, 3, "new".byteInputStream())
+        }
+        assertEquals("Unexpected Dropbox folder at /songs/artist", error.message)
+        assertEquals(listOf("create_folder_v2", "get_metadata"), transport.calls)
     }
 
     @Test
@@ -137,10 +248,25 @@ class DropboxStoreTest {
     private fun folder(name: String, lowerPath: String): String =
         """{".tag":"folder","name":"$name","id":"id:folder","path_lower":"$lowerPath"}"""
 
-    private fun metadata(rev: String = file.revision, tagged: Boolean = true, size: Int = 3): String {
+    private fun createdFolder(name: String, lowerPath: String) =
+        response("""{"metadata":${folder(name, lowerPath)}}""")
+
+    private fun folderConflict() = response(
+        """{"error":{".tag":"path","path":{".tag":"conflict","conflict":{".tag":"folder"}}}}""",
+        status = 409,
+    )
+
+    private fun metadata(
+        rev: String = file.revision,
+        tagged: Boolean = true,
+        size: Int = 3,
+        uploadPath: String = path,
+    ): String {
         val tag = if (tagged) "\".tag\":\"file\"," else ""
-        return """{$tag"name":"Title.txt","id":"id:file","path_lower":"/songs/artist/title.txt",
-            "path_display":"/songs/artist/Title.txt","client_modified":"2025-01-01T01:00:00Z",
+        val name = uploadPath.substringAfterLast('/')
+        val parent = uploadPath.substringBeforeLast('/').lowercase()
+        return """{$tag"name":"$name","id":"id:file","path_lower":"/$parent/${name.lowercase()}",
+            "path_display":"/$parent/$name","client_modified":"2025-01-01T01:00:00Z",
             "server_modified":"2025-01-02T01:00:00Z","rev":"$rev","size":$size,"content_hash":"$hash"}"""
     }
 
@@ -150,7 +276,7 @@ class DropboxStoreTest {
         HttpRequestor.Response(status, body.byteInputStream(), headers + ("x-dropbox-request-id" to listOf("test")))
 
     private class ScriptedTransport(private val respond: (String, String) -> Response) : HttpRequestor() {
-        val calls = mutableListOf<String>()
+        val calls: MutableList<String> = Collections.synchronizedList(mutableListOf())
 
         fun store(): DropboxStore {
             val config = DbxRequestConfig.newBuilder("SongbookTest").withHttpRequestor(this).build()

@@ -50,3 +50,4 @@ Songbook/
 - [Перенос на Kotlin и проверка совместимости](docs/migration.md)
 - [Библиотеки и инструменты](docs/dependencies.md)
 - [Ветки, версии и выпуск APK](docs/releases.md)
+- [Контрольная точка 1.3.0 и откат на Xiaomi](docs/rollback.md)

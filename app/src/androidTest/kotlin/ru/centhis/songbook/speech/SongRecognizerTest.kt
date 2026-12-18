@@ -36,9 +36,15 @@ class SongRecognizerTest {
             var heard = false
             while (input.remaining() >= chunk.size) {
                 input.get(chunk)
-                if (detector.accept(chunk)) heard = true
+                if (detector.accept(chunk) == VoiceEvidence.CONFIRMED) heard = true
             }
-            assertTrue("No voice detected", heard)
+            // In a masked-voice sample, keep testing decoder output even
+            // when YAMNet missed every vocal frame, as in the live reader.
+            if (arguments.getString("songMasked") == "true") {
+                Log.i("SongReplay", "Voice confirmed by classifier: $heard")
+            } else {
+                assertTrue("No voice detected", heard)
+            }
             input.rewind()
         }
         val expected = arguments.getString("songExpectedIndex")?.toInt() ?: words.lastIndex

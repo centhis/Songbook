@@ -6,6 +6,8 @@ import java.nio.ByteOrder
 import java.nio.channels.FileChannel
 import org.tensorflow.lite.Interpreter
 
+internal enum class VoiceEvidence { NONE, WEAK, ACCOMPANIED, CONFIRMED }
+
 /** YAMNet runs on overlapping microphone windows, independently of Vosk's vocabulary. */
 internal class VoiceDetector(assets: AssetManager) : AutoCloseable {
     private val model = assets.openFd("speech-models/yamnet.tflite").use { fd ->
@@ -20,11 +22,11 @@ internal class VoiceDetector(assets: AssetManager) : AutoCloseable {
     private var pending = 0
     private var previous = false
 
-    fun accept(chunk: ShortArray): Boolean {
+    fun accept(chunk: ShortArray): VoiceEvidence {
         val offset = samples.size - chunk.size
         samples.copyInto(samples, 0, chunk.size)
         for (i in chunk.indices) samples[offset + i] = chunk[i] / 32768f
-        if (++pending < 2) return false
+        if (++pending < 2) return VoiceEvidence.NONE
         pending = 0
         input.rewind()
         input.asFloatBuffer().put(samples)
@@ -35,12 +37,19 @@ internal class VoiceDetector(assets: AssetManager) : AutoCloseable {
         val detected = vocal >= 0.08f
         val confirmed = vocal >= 0.35f || (detected && previous)
         previous = detected
-        return confirmed
+        return when {
+            confirmed -> VoiceEvidence.CONFIRMED
+            // A weak vocal score needs supporting evidence from music or Vosk.
+            vocal >= 3f / 256 && scores.getFloat(MUSIC * Float.SIZE_BYTES) >= 0.5f -> VoiceEvidence.ACCOMPANIED
+            vocal >= 3f / 256 -> VoiceEvidence.WEAK
+            else -> VoiceEvidence.NONE
+        }
     }
 
     override fun close() = interpreter.close()
 
     private companion object {
+        const val MUSIC = 132
         // Speech, child speech, singing through humming, vocal music.
         val VOICE_CLASSES = intArrayOf(0, 1, 24, 25, 26, 27, 28, 29, 30, 31, 32, 249)
     }

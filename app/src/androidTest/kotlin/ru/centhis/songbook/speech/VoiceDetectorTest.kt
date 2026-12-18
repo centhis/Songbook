@@ -14,14 +14,14 @@ class VoiceDetectorTest {
     @Test fun silenceAndPluckedChordDoNotStartVoice() {
         VoiceDetector(context.assets).use { detector ->
             val chunk = ShortArray(CHUNK_SAMPLES)
-            repeat(20) { assertFalse(detector.accept(chunk)) }
+            repeat(20) { assertFalse(detector.accept(chunk) == VoiceEvidence.CONFIRMED) }
             val chord = listOf(82.41, 123.47, 164.81, 196.0, 246.94, 329.63)
             repeat(60) { block ->
                 for (i in chunk.indices) {
                     val t = (block % 10 * chunk.size + i).toDouble() / SAMPLE_RATE
                     chunk[i] = (chord.sumOf { sin(2 * PI * it * t) } * 4500 * exp(-3 * t)).toInt().toShort()
                 }
-                assertFalse(detector.accept(chunk))
+                assertFalse(detector.accept(chunk) == VoiceEvidence.CONFIRMED)
             }
         }
     }

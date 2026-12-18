@@ -32,7 +32,7 @@ internal class SongRecognizer(private val assets: AssetManager) {
         tracker: LyricsTracker,
         visible: () -> IntRange,
         onReady: () -> Unit,
-        onVoice: () -> Unit,
+        onVoice: (confirmed: Boolean) -> Unit,
         onWord: (Int) -> Unit
     ): Unit = microphone.withLock {
         withContext(Dispatchers.IO) {
@@ -64,6 +64,7 @@ internal class SongRecognizer(private val assets: AssetManager) {
                         withContext(Dispatchers.Main.immediate) { onReady() }
                         val samples = ShortArray(CHUNK_SAMPLES)
                         var received = 0
+                        var speechChunksLeft = 0
                         while (true) {
                             ensureActive()
                             // Polling a nonblocking read lets cancellation release the microphone promptly.
@@ -73,9 +74,19 @@ internal class SongRecognizer(private val assets: AssetManager) {
                             if (count < 0) throw IOException("Microphone read failed: $count")
                             received += count
                             if (received == samples.size) {
-                                if (voice.accept(samples)) withContext(Dispatchers.Main.immediate) { onVoice() }
                                 decoder.updateWindow(visible())
                                 val index = decoder.accept(samples, received)
+                                if (decoder.heardWords) speechChunksLeft = 2 * SAMPLE_RATE / CHUNK_SAMPLES
+                                else if (speechChunksLeft > 0) speechChunksLeft--
+                                val evidence = voice.accept(samples)
+                                // Low scores in a quiet room can look like masked vocals.
+                                // Require music or a recent non-empty Vosk hypothesis.
+                                val confirmed = evidence == VoiceEvidence.CONFIRMED
+                                val supported = evidence == VoiceEvidence.ACCOMPANIED ||
+                                    evidence == VoiceEvidence.WEAK && speechChunksLeft > 0
+                                if (confirmed || supported) {
+                                    withContext(Dispatchers.Main.immediate) { onVoice(confirmed) }
+                                }
                                 if (index != null) withContext(Dispatchers.Main.immediate) { onWord(index) }
                                 received = 0
                             } else {
@@ -159,6 +170,9 @@ internal class SongDecoder(
         highPass?.update(tracker.independentTracker(), vocabulary, 12)
     }
 
+    val heardWords: Boolean
+        get() = original.heardWords || filtered?.heardWords == true || highPass?.heardWords == true
+
     private val signal = VocalSignal()
     private val bassCut = BassCut(SAMPLE_RATE)
     private val buffer = ShortArray(CHUNK_SAMPLES)
@@ -195,6 +209,8 @@ internal class SpeechStream(
     var tracker: LyricsTracker,
     native: NativeLibrary,
 ) {
+    var heardWords = false
+        private set
     private var pending: String? = null
     private var countdown = 0
 
@@ -217,6 +233,7 @@ internal class SpeechStream(
     private var previousPartial: String? = null
 
     fun accept(samples: ShortArray, count: Int): Int? {
+        heardWords = false
         if (pending != null && countdown-- <= 0) applyGrammar(false)
         return when (val status = acceptWaveform.invokeInt(arrayOf(recognizer.pointer, samples, count))) {
             0 -> report(recognizer.partialResult, false)
@@ -231,6 +248,7 @@ internal class SpeechStream(
         val text = JSONObject(result).getString(if (isFinal) "text" else "partial")
         if (!isFinal && previousPartial == text) return null
         previousPartial = if (isFinal) null else text
+        heardWords = text.replace("[unk]", "").isNotBlank()
         return tracker.accept(text, isFinal)
     }
 }

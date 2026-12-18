@@ -8,17 +8,30 @@ class LyricTempo {
     private var lastWord = -1
     private var lastMatch = 0L
     private var lastVoice: Long? = null
+    private var lastHint: Long? = null
     private var lastFrame: Long? = null
     private var speed = 0.0
+    private var starting = true
     private var centerError = 0.0
     private var millisPerWord = 0.0
 
     fun active(now: Long) = lastVoice?.let { now - it in 0 until BREAK_MS } == true
 
+    // A quiet vocal score is useful in accompaniment only when repeated.
+    // It cannot start scrolling on its own or restart an instrumental break.
+    fun possibleVoice(now: Long) {
+        val previous = lastHint
+        if (previous != null && now - previous < 700) return
+        lastHint = now
+        if (previous != null && now - previous <= 3000 && active(now)) voice(now)
+    }
+
     fun voice(now: Long) {
         if (!active(now)) {
-            lastWord = -1
+            if (now - lastMatch >= BREAK_MS) lastWord = -1
+            lastHint = null
             speed = 0.0
+            starting = true
             centerError = 0.0
             lastFrame = now
         }
@@ -26,15 +39,23 @@ class LyricTempo {
     }
 
     fun matched(index: Int, now: Long, offsetPixels: Int) {
-        if (!active(now) || index == lastWord) return
+        // Two advancing matches at a plausible pace are independent evidence
+        // of singing, even when accompaniment masks the voice classifier.
+        if (index == lastWord && now - lastMatch < BREAK_MS) return
         if (lastWord >= 0 && index > lastWord) {
             val interval = (now - lastMatch).toDouble() / (index - lastWord)
-            if (interval in 140.0..2000.0) {
+            if ((active(now) || now - lastMatch < BREAK_MS) && interval in 140.0..2000.0) {
+                voice(now)
                 if (intervals.size == 5) intervals.removeFirst()
                 intervals.addLast(interval)
                 if (intervals.size >= 2) {
                     val sorted = intervals.sorted()
-                    millisPerWord = (sorted[(sorted.size - 1) / 2] + sorted[sorted.size / 2]) / 2
+                    val median = (sorted[(sorted.size - 1) / 2] + sorted[sorted.size / 2]) / 2
+                    // A burst of delayed partials must not redefine the whole song's pace.
+                    millisPerWord = if (millisPerWord == 0.0) median else {
+                        val change = (median / millisPerWord - 1).coerceIn(-0.4, 0.4)
+                        millisPerWord * (1 + change * 0.25)
+                    }
                 }
             }
         }
@@ -49,10 +70,15 @@ class LyricTempo {
         lastFrame = now
         if (!active(now) || millisPerWord == 0.0 || viewportHeight <= 0) return 0.0
         val base = pixelsPerWord * 1000 / millisPerWord
-        val correction = (centerError * 2 / viewportHeight).coerceIn(-0.85, 1.0)
+        val correction = (centerError / viewportHeight).coerceIn(-0.35, 0.45)
         val target = minOf(base * (1 + correction), viewportHeight / 6.0)
-        speed += (target - speed) * (1 - exp(-elapsed / 1000.0))
-        centerError *= exp(-elapsed / 3500.0)
+        val change = (target - speed) * (1 - exp(-elapsed / 1000.0))
+        // From rest use an exponential ramp. In motion a new anchor can only
+        // change the speed by 0.3% per 20 ms, regardless of its screen position.
+        val limit = speed * 0.15 * elapsed / 1000
+        speed += if (starting && change > 0) change else change.coerceIn(-limit, limit)
+        if (speed >= target * 0.8 && speed > 0) starting = false
+        centerError *= exp(-elapsed / 6000.0)
         return speed * elapsed / 1000
     }
 

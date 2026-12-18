@@ -81,19 +81,20 @@ internal class SmartScroll(
                 visible = highlight.visibleWords()
                 val tracker = withContext(Dispatchers.Default) { LyricsTracker(lyrics, visible.first, visible) }
                 val pace = LyricTempo()
+                var markedAt = 0L
                 val projection = launch {
                     var fraction = 0.0
-                    var wasActive = false
                     while (isActive) {
                         awaitFrame()
                         visible = highlight.visibleWords()
                         val now = SystemClock.elapsedRealtime()
                         if (!pace.active(now)) {
-                            if (wasActive) highlight.clear()
-                            wasActive = false
+                            if (markedAt != 0L && now - markedAt >= 1500) {
+                                highlight.clear()
+                                markedAt = 0L
+                            }
                             continue
                         }
-                        wasActive = true
                         val spacing = layout.height.toDouble() / lyrics.size
                         fraction += pace.advance(now, spacing, scroll.height)
                         val step = fraction.toInt()
@@ -106,12 +107,16 @@ internal class SmartScroll(
                 try {
                     SongRecognizer(activity.assets).listen(
                         directory, tracker, { visible }, loading::cancel,
-                        onVoice = { pace.voice(SystemClock.elapsedRealtime()) },
+                        onVoice = { confirmed ->
+                            val now = SystemClock.elapsedRealtime()
+                            if (confirmed) pace.voice(now) else pace.possibleVoice(now)
+                        },
                     ) { index ->
                         val now = SystemClock.elapsedRealtime()
-                        if (pace.active(now) && index in highlight.visibleWords()) {
+                        if (index in highlight.visibleWords()) {
                             val offset = highlight.offsetFromCenter(index) ?: return@listen
                             pace.matched(index, now, offset)
+                            markedAt = now
                             highlight.show(words[index])
                         }
                     }

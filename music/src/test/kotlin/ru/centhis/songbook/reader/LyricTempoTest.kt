@@ -37,9 +37,9 @@ class LyricTempoTest {
 
     @Test fun ignoresBreathsStopsAfterFiveSecondsAndRampsUpWithoutNewWords() {
         start()
-        for (ms in 2020L..4980L step 20) frame(ms)
-        assertTrue(frame(4999) > 0.0)
-        assertEquals(0.0, frame(5000), 0.0)
+        for (ms in 2020L..6980L step 20) frame(ms)
+        assertTrue(frame(6999) > 0.0)
+        assertEquals(0.0, frame(7000), 0.0)
         assertEquals(0.0, frame(30000), 0.0)
         tempo.voice(30000)
         val resumed = frame(30020)
@@ -62,6 +62,56 @@ class LyricTempoTest {
         tempo.matched(10, 5020, -490)
         for (ms in 5040L..7000L step 20) assertTrue(frame(ms) in 0.0..faster)
         assertTrue(frame(7020) < steady)
+    }
+
+    @Test fun consistentLyricsCanStartAndSustainMotionWhenGuitarMasksTheVoice() {
+        tempo.matched(1, 100, 0)
+        assertTrue(!tempo.active(100))
+        tempo.matched(3, 1100, 0)
+        assertEquals(0.0, frame(1200), 0.0)
+        tempo.matched(5, 2100, 0)
+        assertTrue(frame(2200) > 0)
+        tempo.matched(10, 5100, 0)
+        assertTrue(frame(9000) > 0)
+        assertEquals(0.0, frame(10100), 0.0)
+        tempo.matched(14, 10200, 0)
+        assertEquals(0.0, frame(10300), 0.0)
+    }
+
+    @Test fun weakEvidenceOnlySustainsAnEstablishedPerformance() {
+        for (ms in 0L..10000L step 200) tempo.possibleVoice(ms)
+        assertTrue(!tempo.active(10000))
+        tempo.matched(0, 10100, 0)
+        tempo.matched(2, 11100, 0)
+        tempo.matched(4, 12100, 0)
+        for (ms in 13000L..24000L step 1000) tempo.possibleVoice(ms)
+        assertTrue(frame(24100) > 0)
+        tempo.possibleVoice(28000)
+        assertEquals(0.0, frame(29000), 0.0)
+        tempo.possibleVoice(30000)
+        tempo.possibleVoice(31000)
+        assertEquals(0.0, frame(31000), 0.0)
+        tempo.voice(32000)
+        assertTrue(frame(32020) > 0)
+    }
+
+    @Test fun alternatingScreenEdgesCannotWhipTheSpeedAround() {
+        start()
+        for (ms in 2020L..8000L step 20) {
+            if (ms % 500L == 0L) tempo.voice(ms)
+            frame(ms)
+        }
+        var previous = frame(8020)
+        for (ms in 8040L..30000L step 20) {
+            if (ms % 1000L == 0L) {
+                val bottom = ms % 4000 < 2000
+                tempo.matched((ms / 500).toInt(), ms, if (bottom) 480 else -480)
+                tempo.voice(ms)
+            }
+            val distance = frame(ms)
+            assertTrue("Sudden speed change at $ms", kotlin.math.abs(distance - previous) <= previous * 0.0031)
+            previous = distance
+        }
     }
 
     @Test fun delayedFrameCannotCauseCatchUpJump() {

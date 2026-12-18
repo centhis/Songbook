@@ -1,0 +1,37 @@
+package ru.centhis.songbook
+
+import java.nio.file.Files
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import ru.centhis.songbook.reader.ScrollMetrics
+import ru.centhis.songbook.speech.CHUNK_SAMPLES
+import ru.centhis.songbook.speech.VoiceEvidence
+
+class CaptureTest {
+    @Test fun audioAndMetricsShareChunkNumbersAndCloseTogether() {
+        val folder = Files.createTempDirectory("scroll-test").toFile()
+        try {
+            val data = ShortArray(CHUNK_SAMPLES) { 0x1234 }
+            Capture(folder).use { capture ->
+                repeat(12) { i ->
+                    capture.append(data, ScrollMetrics(
+                        i * 100L, VoiceEvidence.CONFIRMED, false, null, null, null, 0,
+                        1000, 20.0, 0..39, null, 0.0, true, false,
+                    ))
+                }
+                assertTrue(!folder.resolve("complete").exists())
+            }
+            val bytes = folder.resolve("audio.pcm").readBytes()
+            assertEquals(12 * CHUNK_SAMPLES * 2, bytes.size)
+            assertEquals(0x34, bytes[0].toInt())
+            assertEquals(0x12, bytes[1].toInt())
+            val rows = folder.resolve("scroll.csv").readLines()
+            assertEquals(13, rows.size)
+            assertEquals("11", rows.last().substringBefore(','))
+            assertEquals("12", folder.resolve("complete").readText())
+        } finally {
+            folder.deleteRecursively()
+        }
+    }
+}

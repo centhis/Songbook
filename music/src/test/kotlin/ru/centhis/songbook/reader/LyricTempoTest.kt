@@ -109,7 +109,11 @@ class LyricTempoTest {
                 tempo.voice(ms)
             }
             val distance = frame(ms)
-            assertTrue("Sudden speed change at $ms", kotlin.math.abs(distance - previous) <= previous * 0.0031)
+            // The old symmetric cap prevented braking before the line left
+            // the screen. Still constrain every acceleration and brake frame.
+            val maxChange = if (tempo.braking) previous * 0.13 else maxOf(previous, 0.58) * 0.0031
+            assertTrue("Sudden speed change at $ms", kotlin.math.abs(distance - previous) <= maxChange)
+            if (tempo.braking) assertTrue(distance < previous)
             previous = distance
         }
     }
@@ -146,6 +150,42 @@ class LyricTempoTest {
         assertEquals(8.0, tempo.expectedWord(62600)!!, 0.01)
         assertTrue(frame(62620) in 0.0001..0.05)
         assertEquals(10.0, tempo.expectedWord(63600)!!, 0.01)
+    }
+
+    @Test fun fastStartDoesNotCarrySlowlySungLineOffTheTop() {
+        // Three quick matches imply 100 px/s. The next line takes six seconds.
+        tempo.voice(0)
+        tempo.matched(0, 0, 0)
+        tempo.matched(2, 400, 0)
+        tempo.matched(4, 800, 0)
+        for (ms in 820L..4000L step 20) frame(ms)
+        var distance = 0.0
+        for (ms in 4020L..10000L step 20) {
+            if (ms % 1000L == 20L) {
+                tempo.matched(20 + ((ms - 4020) / 1000).toInt(), ms, -420 - distance.toInt())
+            }
+            distance += frame(ms)
+        }
+        assertTrue("Line moved $distance px with 80 px left", distance in 0.0..70.0)
+        tempo.matched(26, 10020, 0)
+        for (ms in 10040L..14000L step 20) frame(ms)
+        assertTrue("Speed did not recover", frame(14020) > 0.2)
+    }
+
+    @Test fun measuredRowTopWinsOverEstimatedCenterAndReleasesOnRecognitionGap() {
+        start()
+        for (ms in 2020L..6000L step 20) frame(ms)
+        tempo.matched(12, 6000, -410)
+        var distance = 0.0
+        for (ms in 6020L..8500L step 20) {
+            distance += tempo.advance(ms, 20.0, 1000, 36 - distance.toInt())
+        }
+        assertTrue("The rendered row must remain visible", distance in 0.0..35.9)
+        for (ms in 8520L..22000L step 20) {
+            if (ms % 500L == 0L) tempo.voice(ms)
+            tempo.advance(ms, 20.0, 1000, -100)
+        }
+        assertTrue("A stale mark must not stall the song", frame(22020) > 0.6)
     }
 
     @Test fun delayedFrameCannotCauseCatchUpJump() {

@@ -1,0 +1,5 @@
+<resources>
+    <string name="app_name">Songbook Diagnostic</string>
+    <string name="smart_start">Умная прокрутка с записью звука</string>
+    <string name="smart_loading">Подготовка записи и распознавания…</string>
+</resources>

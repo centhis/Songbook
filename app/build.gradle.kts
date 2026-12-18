@@ -86,6 +86,11 @@ android {
             applicationIdSuffix = ".debug"
             versionNameSuffix = "-dev"
         }
+        create("diagnostic") {
+            initWith(getByName("debug"))
+            matchingFallbacks += "debug"
+            versionNameSuffix = "-diagnostic"
+        }
     }
     buildFeatures {
         viewBinding = true
@@ -101,6 +106,9 @@ android {
 }
 
 androidComponents {
+    beforeVariants(selector().withBuildType("diagnostic")) { variant ->
+        variant.hostTests[com.android.build.api.variant.HostTestBuilder.UNIT_TEST_TYPE]?.enable = true
+    }
     onVariants { variant ->
         variant.sources.assets?.addGeneratedSourceDirectory(prepareSpeechModels, PrepareSpeechModels::assets)
     }

@@ -53,6 +53,8 @@ internal class LyricHighlight(private val scroll: ScrollView, private val layout
         return (row.top + row.bottom - scroll.height) / 2 - scroll.scrollY
     }
 
+    val markedRowTop: Int? get() = marked.firstOrNull()?.let { it.top - scroll.scrollY }
+
     fun clear() {
         marked.forEach { it.text = it.text.toString() }
         marked.clear()

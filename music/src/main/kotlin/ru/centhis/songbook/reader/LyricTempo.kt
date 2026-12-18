@@ -13,9 +13,13 @@ class LyricTempo {
     private var anchor = 0.0
     private var anchorTime = 0L
     private var lastFrame: Long? = null
-    private var speed = 0.0
+    var speed = 0.0
+        private set
     private var starting = true
     private var centerError = 0.0
+    private var travelSinceMatch = 0.0
+    var braking = false
+        private set
     private var millisPerWord = 0.0
 
     fun active(now: Long) = lastVoice?.let { now - it in 0 until BREAK_MS } == true
@@ -50,6 +54,7 @@ class LyricTempo {
             speed = 0.0
             starting = true
             centerError = 0.0
+            travelSinceMatch = 0.0
             lastFrame = now
         }
         lastVoice = now
@@ -87,24 +92,35 @@ class LyricTempo {
         lastWord = index
         lastMatch = now
         centerError = offsetPixels.toDouble()
+        travelSinceMatch = 0.0
     }
 
     /** Fractional pixels for this frame. Never seek or catch up after a stalled UI thread. */
-    fun advance(now: Long, pixelsPerWord: Double, viewportHeight: Int): Double {
+    fun advance(now: Long, pixelsPerWord: Double, viewportHeight: Int, rowTop: Int? = null): Double {
         val elapsed = (now - (lastFrame ?: now)).coerceIn(0, 50)
         lastFrame = now
         if (!active(now) || millisPerWord == 0.0 || viewportHeight <= 0) return 0.0
         val base = pixelsPerWord * 1000 / millisPerWord
-        val correction = (centerError / viewportHeight).coerceIn(-0.35, 0.45)
-        val target = minOf(base * (1 + correction), viewportHeight / 6.0)
-        val change = (target - speed) * (1 - exp(-elapsed / 1000.0))
-        // From rest use an exponential ramp. In motion a new anchor can only
-        // change the speed by 0.3% per 20 ms, regardless of its screen position.
-        val limit = speed * 0.15 * elapsed / 1000
-        speed += if (starting && change > 0) change else change.coerceIn(-limit, limit)
+        val age = (now - lastMatch).coerceAtLeast(0)
+        val correction = (centerError / viewportHeight).coerceIn(-0.35, 0.45) * exp(-age / 6000.0)
+        val cruise = minOf(base * (1 + correction), viewportHeight / 6.0)
+
+        // Keep several seconds of reading room above a fresh match. Use the
+        // rendered top so wraps, font changes and manual scrolling are respected.
+        val room = rowTop?.toDouble() ?: (viewportHeight / 2.0 + centerError - travelSinceMatch)
+        val release = ((age - 2500) / 3500.0).coerceIn(0.0, 1.0)
+        val safeSpeed = room.coerceAtLeast(0.0) / 5.0
+        val target = cruise - (cruise - safeSpeed).coerceAtLeast(0.0) * (1 - release)
+        braking = target < cruise && speed > target
+        val response = if (braking) (room * 500 / speed).coerceIn(150.0, 350.0) else 1000.0
+        val change = (target - speed) * (1 - exp(-elapsed / response))
+        // Returning from near zero must not trap the motor at a crawl.
+        val limit = maxOf(speed, cruise * 0.5) * 0.15 * elapsed / 1000
+        speed += if (braking || starting && change > 0) change else change.coerceIn(-limit, limit)
         if (speed >= target * 0.8 && speed > 0) starting = false
-        centerError *= exp(-elapsed / 6000.0)
-        return speed * elapsed / 1000
+        val distance = speed * elapsed / 1000
+        travelSinceMatch += distance
+        return distance
     }
 
     private companion object {

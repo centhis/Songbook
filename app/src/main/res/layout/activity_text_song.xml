@@ -121,6 +121,20 @@
         </LinearLayout>
     </HorizontalScrollView>
 
+    <TextView
+        android:id="@+id/recordingIndicator"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:background="#AB1726"
+        android:gravity="center"
+        android:paddingVertical="3dp"
+        android:text="@string/smart_recording"
+        android:textColor="#FFFFFF"
+        android:textStyle="bold"
+        android:visibility="gone"
+        android:accessibilityLiveRegion="polite"
+        app:layout_constraintTop_toBottomOf="@id/controlPanel" />
+
     <ScrollView
         android:id="@+id/textScrollView"
         android:layout_width="0dp"
@@ -128,7 +142,7 @@
         app:layout_constraintBottom_toTopOf="@+id/textChordsSV"
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintStart_toStartOf="parent"
-        app:layout_constraintTop_toBottomOf="@id/controlPanel">
+        app:layout_constraintTop_toBottomOf="@id/recordingIndicator">
 
         <LinearLayout
             android:id="@+id/textSongLayout"

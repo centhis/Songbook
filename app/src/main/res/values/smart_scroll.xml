@@ -4,4 +4,5 @@
     <string name="smart_loading">Подготовка распознавания…</string>
     <string name="smart_permission">Для умной прокрутки разрешите доступ к микрофону.</string>
     <string name="smart_error">Не удалось запустить распознавание. Проверьте доступ к микрофону и свободное место на устройстве.</string>
+    <string name="smart_recording">● Идёт запись звука</string>
 </resources>

@@ -33,6 +33,7 @@ internal class SongRecognizer(private val assets: AssetManager) {
         visible: () -> IntRange,
         expectedWord: () -> Double?,
         onReady: () -> Unit,
+        onSamples: (suspend (ShortArray, VoiceEvidence, Boolean, Int?) -> Unit)? = null,
         onVoice: (confirmed: Boolean) -> Unit,
         onWord: (Int) -> Unit
     ): Unit = microphone.withLock {
@@ -89,6 +90,7 @@ internal class SongRecognizer(private val assets: AssetManager) {
                                     withContext(Dispatchers.Main.immediate) { onVoice(confirmed) }
                                 }
                                 if (index != null) withContext(Dispatchers.Main.immediate) { onWord(index) }
+                                onSamples?.invoke(samples, evidence, supported, index)
                                 received = 0
                             } else {
                                 delay(20)

@@ -4,6 +4,7 @@ import android.Manifest
 import android.content.pm.PackageManager
 import android.os.SystemClock
 import android.util.Log
+import android.view.View
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
@@ -27,6 +28,8 @@ internal class SmartScroll(
     binding: ActivityTextSongBinding,
     private val timedScroll: SongAutoScroll,
 ) {
+    private val recordings = activity.application as? ScrollRecordings
+    private val indicator = binding.recordingIndicator
     private val scroll = binding.textScrollView
     private val layout = binding.textSongLayout
     @Volatile private var visible = IntRange.EMPTY
@@ -99,7 +102,7 @@ internal class SmartScroll(
                             continue
                         }
                         val spacing = layout.height.toDouble() / lyrics.size
-                        fraction += pace.advance(now, spacing, scroll.height)
+                        fraction += pace.advance(now, spacing, scroll.height, highlight.markedRowTop)
                         val step = fraction.toInt()
                         if (step > 0) {
                             scroll.scrollBy(0, step)
@@ -108,19 +111,41 @@ internal class SmartScroll(
                     }
                 }
                 try {
-                    SongRecognizer(activity.assets).listen(
-                        directory, tracker, { visible }, { expectedWord }, loading::cancel,
-                        onVoice = { confirmed ->
-                            val now = SystemClock.elapsedRealtime()
-                            if (confirmed) pace.voice(now) else pace.possibleVoice(now)
-                        },
-                    ) { index ->
-                        val now = SystemClock.elapsedRealtime()
-                        if (index in highlight.visibleWords()) {
-                            val offset = highlight.offsetFromCenter(index) ?: return@listen
-                            pace.matched(index, now, offset)
-                            markedAt = now
-                            highlight.show(words[index])
+                    withContext(Dispatchers.IO) {
+                        recordings?.openRecording(language.name).use { recording ->
+                            SongRecognizer(activity.assets).listen(
+                                directory, tracker, { visible }, { expectedWord },
+                                onReady = {
+                                    loading.cancel()
+                                    if (recording != null) indicator.visibility = View.VISIBLE
+                                },
+                                onSamples = recording?.let { output ->
+                                    { samples, evidence, supported, match ->
+                                        val metrics = withContext(Dispatchers.Main.immediate) {
+                                            val now = SystemClock.elapsedRealtime()
+                                            val position = match?.takeIf { it in visible }
+                                            ScrollMetrics(
+                                                now, evidence, supported, position, position?.let(highlight::offsetFromCenter),
+                                                highlight.markedRowTop, scroll.scrollY, scroll.height, layout.height.toDouble() / lyrics.size,
+                                                visible, expectedWord, pace.speed, pace.active(now), pace.braking,
+                                            )
+                                        }
+                                        output.append(samples, metrics)
+                                    }
+                                },
+                                onVoice = { confirmed ->
+                                    val now = SystemClock.elapsedRealtime()
+                                    if (confirmed) pace.voice(now) else pace.possibleVoice(now)
+                                },
+                            ) { index ->
+                                val now = SystemClock.elapsedRealtime()
+                                if (index in highlight.visibleWords()) {
+                                    val offset = highlight.offsetFromCenter(index) ?: return@listen
+                                    pace.matched(index, now, offset)
+                                    markedAt = now
+                                    highlight.show(words[index])
+                                }
+                            }
                         }
                     }
                 } finally {
@@ -147,6 +172,7 @@ internal class SmartScroll(
     fun stop() {
         session?.cancel()
         session = null
+        indicator.visibility = View.GONE
         highlight.clear()
         setActive(false)
     }

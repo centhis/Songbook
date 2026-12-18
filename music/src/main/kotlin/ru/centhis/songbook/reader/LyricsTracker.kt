@@ -19,7 +19,11 @@ fun lyricWords(text: String): List<IntRange> =
  * Aligns cumulative speech-recognition hypotheses to the printed lyrics. A final
  * hypothesis commits the new position; partial hypotheses share the same anchor.
  */
-class LyricsTracker(private val words: List<String>, val startIndex: Int = 0) {
+class LyricsTracker(
+    private val words: List<String>,
+    val startIndex: Int = 0,
+    val window: IntRange = words.indices,
+) {
     private data class Token(val spelling: String, val wordIndex: Int) {
         val comparison = comparison(spelling)
         val collapsed = repeatedLetters.replace(comparison, "$1")
@@ -34,7 +38,8 @@ class LyricsTracker(private val words: List<String>, val startIndex: Int = 0) {
         val score: Int
     )
 
-    private val printedWords = words.flatMapIndexed { index, word ->
+    private val printedWords = window.flatMap { index ->
+        val word = words[index]
         lyricWordPattern.findAll(word).map { token(it.value, index) }.toList()
     }
     private val tokens = printedWords.flatMap { word ->
@@ -50,7 +55,12 @@ class LyricsTracker(private val words: List<String>, val startIndex: Int = 0) {
 
     val position: Int get() = tokens.getOrNull(next)?.wordIndex ?: words.size
 
-    fun independentTracker() = LyricsTracker(words, startIndex)
+    fun independentTracker() = LyricsTracker(words, startIndex, window)
+
+    fun inWindow(visible: IntRange, cursor: Int): LyricsTracker {
+        val start = if (cursor in visible) cursor + 1 else visible.first
+        return LyricsTracker(words, start, visible)
+    }
 
     /** A match from either stream updates the shared anchor, without counting
      * the two readings of the same sound as two independent confirmations. */
@@ -124,8 +134,7 @@ class LyricsTracker(private val words: List<String>, val startIndex: Int = 0) {
     }
 
     /**
-     * Includes vocabulary and phrases across the song for resynchronization.
-     * Longer phrases are available in every verse, including after a skip.
+     * Only include words and phrases from the current viewport.
      */
     fun grammar(): List<String> {
         val phrases = linkedSetOf("[unk]")

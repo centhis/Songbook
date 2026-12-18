@@ -19,6 +19,7 @@ dependencyResolutionManagement {
             content {
                 includeGroupByRegex("androidx[.].*")
                 includeGroupByRegex("com[.]android(.*)")
+                includeGroup("com.google.ai.edge.litert")
                 includeGroupByRegex("com[.]google[.]android(.*)")
                 includeGroupByRegex("com[.]google[.]testing(.*)")
             }

@@ -9,6 +9,18 @@ import ru.centhis.songbook.reader.PerformancePosition
 import ru.centhis.songbook.reader.lyricWords
 
 class LyricsTrackerTest {
+    @Test fun visibleWindowRestrictsGrammarAndMatchingButKeepsSourceIndices() {
+        val words = "hidden phrase outside sunshine morning river beyond another field".split(" ")
+        val tracker = LyricsTracker(words).inWindow(3..5, 0)
+        assertTrue("sunshine morning river" in tracker.grammar())
+        assertTrue(tracker.grammar().none { "hidden" in it || "beyond" in it })
+        assertNull(tracker.accept("hidden phrase outside", true))
+        assertEquals(5, tracker.accept("sunshine morning river", true))
+        val moved = tracker.inWindow(0..2, 5)
+        assertEquals(2, moved.accept("hidden phrase outside", true))
+        assertNull(moved.inWindow(IntRange.EMPTY, 2).accept("hidden phrase outside", true))
+    }
+
     @Test
     fun wordRangesPreservePunctuationWithinWordsAndUtf16Coordinates() {
         val text = "🎶 L’amour, rock-n-roll — ёлка e\u0301lan. don't!"

@@ -11,7 +11,7 @@ import androidx.appcompat.content.res.AppCompatResources
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
+import kotlinx.coroutines.android.awaitFrame
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.withContext
@@ -27,6 +27,9 @@ internal class SmartScroll(
     binding: ActivityTextSongBinding,
     private val timedScroll: SongAutoScroll,
 ) {
+    private val scroll = binding.textScrollView
+    private val layout = binding.textSongLayout
+    @Volatile private var visible = IntRange.EMPTY
     private val button = binding.smartScrollBtn
     private val highlight = LyricHighlight(binding.textScrollView, binding.textSongLayout)
     private var words = emptyList<LyricWord>()
@@ -47,7 +50,7 @@ internal class SmartScroll(
 
     fun bind(lines: List<String>, rows: List<SongRow>) {
         words = songLyrics(lines)
-        highlight.bind(rows)
+        highlight.bind(rows, words)
         button.isEnabled = words.isNotEmpty()
     }
 
@@ -69,30 +72,47 @@ internal class SmartScroll(
     private fun start(language: SpeechLanguage) {
         if (words.isEmpty() || session != null) return
         timedScroll.stop()
-        val line = highlight.firstVisibleLine()
-        val start = words.indexOfFirst { it.line >= line }.coerceAtLeast(0)
         val lyrics = words.map { it.text }
         setActive(true)
         val loading = message(R.string.smart_loading)
         session = activity.lifecycleScope.launch {
             try {
                 val directory = SpeechModels.prepare(activity.applicationContext, language)
-                val tracker = withContext(Dispatchers.Default) { LyricsTracker(lyrics, start) }
-                val pace = LyricTempo(words)
+                visible = highlight.visibleWords()
+                val tracker = withContext(Dispatchers.Default) { LyricsTracker(lyrics, visible.first, visible) }
+                val pace = LyricTempo()
                 val projection = launch {
-                    var previous: Double? = null
+                    var fraction = 0.0
+                    var wasActive = false
                     while (isActive) {
-                        delay(40)
-                        val estimate = pace.projected(SystemClock.elapsedRealtime())
-                        if (estimate != null && estimate != previous) highlight.preview(words, estimate)
-                        previous = estimate
+                        awaitFrame()
+                        visible = highlight.visibleWords()
+                        val now = SystemClock.elapsedRealtime()
+                        if (!pace.active(now)) {
+                            if (wasActive) highlight.clear()
+                            wasActive = false
+                            continue
+                        }
+                        wasActive = true
+                        val spacing = layout.height.toDouble() / lyrics.size
+                        fraction += pace.advance(now, spacing, scroll.height)
+                        val step = fraction.toInt()
+                        if (step > 0) {
+                            scroll.scrollBy(0, step)
+                            fraction -= step
+                        }
                     }
                 }
                 try {
-                    SongRecognizer().listen(directory, tracker, loading::cancel) { index ->
-                        words.getOrNull(index)?.let { word ->
-                            pace.matched(index, SystemClock.elapsedRealtime())
-                            highlight.show(word)
+                    SongRecognizer(activity.assets).listen(
+                        directory, tracker, { visible }, loading::cancel,
+                        onVoice = { pace.voice(SystemClock.elapsedRealtime()) },
+                    ) { index ->
+                        val now = SystemClock.elapsedRealtime()
+                        if (pace.active(now) && index in highlight.visibleWords()) {
+                            val offset = highlight.offsetFromCenter(index) ?: return@listen
+                            pace.matched(index, now, offset)
+                            highlight.show(words[index])
                         }
                     }
                 } finally {

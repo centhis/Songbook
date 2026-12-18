@@ -1,99 +1,72 @@
 package ru.centhis.songbook.reader
 
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class LyricTempoTest {
-    // Gaps in the source line numbers stand for chord or blank lines.
-    private val words = listOf(0, 3, 8, 10, 13, 14, 20).flatMap { line ->
-        List(3) { word -> LyricWord("word", line, (word * 5)..(word * 5 + 3)) }
+    private val tempo = LyricTempo()
+    private fun frame(ms: Long) = tempo.advance(ms, 20.0, 1000)
+    private fun start() {
+        tempo.voice(0)
+        tempo.matched(0, 0, 0)
+        tempo.matched(2, 1000, 0)
+        assertEquals(0.0, frame(1500), 0.0)
+        tempo.matched(4, 2000, 0)
+        frame(2000)
     }
 
-    @Test fun learnsFromSparseMatchesAndProjectsFractionalWordPositions() {
-        val tempo = LyricTempo(words)
-        assertNull(tempo.projected(100))
-        tempo.matched(0, 100)
-        tempo.matched(2, 1_100)
-        assertNull(tempo.projected(1_500))
-        tempo.matched(5, 2_600)
-        assertNull(tempo.projected(2_900))
-        assertEquals(5.5, tempo.projected(3_200)!!, 0.001)
-        assertEquals(6.5, tempo.projected(3_700)!!, 0.001)
+    @Test fun needsThreeAdvancingMatchesAndIgnoresDuplicatesAndBursts() {
+        tempo.voice(0)
+        tempo.matched(0, 0, 0)
+        tempo.matched(0, 500, 0)
+        tempo.matched(10, 510, 0)
+        tempo.matched(12, 1510, 0)
+        assertEquals(0.0, frame(1700), 0.0)
     }
 
-    @Test fun stopsAtTwoAdditionalSungLinesEvenDuringSilence() {
-        val tempo = LyricTempo(words)
-        tempo.matched(0, 0)
-        tempo.matched(1, 500)
-        tempo.matched(2, 1_000)
-        assertEquals(8.0, tempo.projected(10_000)!!, 0.001)
-        assertEquals(8.0, tempo.projected(60_000)!!, 0.001)
+    @Test fun keepsMovingAcrossLongRecognitionGapsWhileSinging() {
+        start()
+        var distance = 0.0
+        for (ms in 2020L..62000L step 20) {
+            if (ms % 500 == 0L) tempo.voice(ms)
+            distance += frame(ms)
+        }
+        assertTrue(distance in 2250.0..2400.0)
     }
 
-    @Test fun ignoresRepeatedAndSimultaneousMatchesWhenMeasuringPace() {
-        val tempo = LyricTempo(words)
-        tempo.matched(0, 0)
-        tempo.matched(0, 250)
-        tempo.matched(1, 500)
-        tempo.matched(3, 500)
-        assertNull(tempo.projected(900))
-        tempo.matched(4, 1_000)
-        assertEquals(4.5, tempo.projected(1_600)!!, 0.001)
-        tempo.matched(4, 1_650)
-        assertEquals(5.0, tempo.projected(1_850)!!, 0.001)
+    @Test fun ignoresBreathsStopsAfterFiveSecondsAndRampsUpWithoutNewWords() {
+        start()
+        for (ms in 2020L..4980L step 20) frame(ms)
+        assertTrue(frame(4999) > 0.0)
+        assertEquals(0.0, frame(5000), 0.0)
+        assertEquals(0.0, frame(30000), 0.0)
+        tempo.voice(30000)
+        val resumed = frame(30020)
+        assertTrue(resumed in 0.0001..0.05)
+        for (ms in 30040L..33000L step 20) frame(ms)
+        assertTrue(frame(33020) in 0.70..0.81)
     }
 
-    @Test fun ignoresIsolatedTempoOutliersAndInstantLeaps() {
-        val tempo = LyricTempo(words)
-        tempo.matched(0, 0)
-        tempo.matched(1, 500)
-        tempo.matched(2, 1_000)
-        tempo.matched(3, 2_700)
-        assertEquals(3.5, tempo.projected(3_300)!!, 0.001)
-        tempo.matched(6, 3_350)
-        assertEquals(6.5, tempo.projected(3_950)!!, 0.001)
+    @Test fun offCenterMatchesAdjustSpeedGraduallyAndNeverReverse() {
+        start()
+        for (ms in 2020L..4000L step 20) frame(ms)
+        tempo.voice(4000)
+        val steady = frame(4020)
+        tempo.matched(8, 4020, 490)
+        val next = frame(4040)
+        assertTrue(next > steady && next - steady < 0.04)
+        for (ms in 4060L..5000L step 20) frame(ms)
+        val faster = frame(5020)
+        assertTrue(faster > next)
+        tempo.matched(10, 5020, -490)
+        for (ms in 5040L..7000L step 20) assertTrue(frame(ms) in 0.0..faster)
+        assertTrue(frame(7020) < steady)
     }
 
-    @Test fun learnsSustainedChangeOfPace() {
-        val tempo = LyricTempo(words)
-        tempo.matched(0, 0)
-        tempo.matched(1, 500)
-        tempo.matched(2, 1_000)
-        tempo.matched(3, 2_500)
-        tempo.matched(4, 4_000)
-        assertEquals(4.5, tempo.projected(5_100)!!, 0.001)
-    }
-
-    @Test fun resetsAfterRelocationAndLongGaps() {
-        val tempo = LyricTempo(words)
-        tempo.matched(0, 0)
-        tempo.matched(1, 500)
-        tempo.matched(2, 1_000)
-        tempo.matched(12, 6_000)
-        assertNull(tempo.projected(8_000))
-        tempo.matched(13, 6_500)
-        tempo.matched(14, 7_000)
-        assertEquals(14.5, tempo.projected(7_600)!!, 0.001)
-        tempo.matched(15, 20_000)
-        assertNull(tempo.projected(21_000))
-        tempo.matched(16, 20_500)
-        tempo.matched(17, 21_000)
-        assertEquals(17.5, tempo.projected(21_600)!!, 0.001)
-        tempo.matched(1, 22_000)
-        assertNull(tempo.projected(23_000))
-    }
-
-    @Test fun resetsOnClockRestartAndAtTheEndNeverProjectsOutsideTheWords() {
-        val tempo = LyricTempo(words)
-        tempo.matched(17, 1_000)
-        tempo.matched(18, 1_500)
-        tempo.matched(19, 2_000)
-        assertEquals(20.0, tempo.projected(8_000)!!, 0.001)
-        tempo.matched(20, 8_500)
-        assertNull(tempo.projected(9_000))
-        tempo.matched(0, 0)
-        assertNull(tempo.projected(10_000))
-        assertNull(LyricTempo(emptyList()).projected(10_000))
+    @Test fun delayedFrameCannotCauseCatchUpJump() {
+        start()
+        assertTrue(frame(3900) in 0.0..2.0)
+        assertEquals(0.0, frame(3900), 0.0)
     }
 }

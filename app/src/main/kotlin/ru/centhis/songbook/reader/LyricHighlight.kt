@@ -7,7 +7,6 @@ import android.text.style.ForegroundColorSpan
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
-import androidx.core.view.doOnLayout
 import ru.centhis.songbook.R
 
 /** Maps a source word to one or more visible fragments after line wrapping. */
@@ -16,42 +15,48 @@ internal class LyricHighlight(private val scroll: ScrollView, private val layout
     private val marked = mutableListOf<TextView>()
     private var current: LyricWord? = null
 
-    fun bind(rendered: List<SongRow>) {
+    private var intervals = emptyList<IntRange>()
+
+    fun bind(rendered: List<SongRow>, words: List<LyricWord>) {
+        val byLine = words.indices.groupBy { words[it].line }
+        intervals = rendered.map { row ->
+            val columns = row.startColumn until row.startColumn + row.text.length
+            val indices = byLine[row.sourceLineIndex].orEmpty().filter { index ->
+                val word = words[index].columns
+                word.first <= columns.last && word.last >= columns.first
+            }
+            if (indices.isEmpty() || row.isChord) IntRange.EMPTY else indices.first()..indices.last()
+        }
         rows = rendered
         marked.clear()
         current?.let(::show)
     }
 
-    fun firstVisibleLine(): Int = rows.indices.firstOrNull {
-        layout.getChildAt(it).bottom > scroll.scrollY
-    }?.let { rows[it].sourceLineIndex } ?: 0
+    fun visibleWords(): IntRange {
+        if (layout.childCount != intervals.size || scroll.height == 0) return IntRange.EMPTY
+        val top = scroll.scrollY
+        val bottom = top + scroll.height
+        var first = -1
+        var last = -1
+        for (i in intervals.indices) {
+            val row = layout.getChildAt(i)
+            if (row.top >= bottom) break
+            if (row.bottom <= top || intervals[i].isEmpty()) continue
+            if (first < 0) first = intervals[i].first
+            last = intervals[i].last
+        }
+        return if (first < 0) IntRange.EMPTY else first..last
+    }
+
+    fun offsetFromCenter(index: Int): Int? {
+        val row = layout.getChildAt(intervals.indexOfFirst { index in it }) ?: return null
+        return (row.top + row.bottom - scroll.height) / 2 - scroll.scrollY
+    }
 
     fun clear() {
         marked.forEach { it.text = it.text.toString() }
         marked.clear()
         current = null
-    }
-
-    /** Interpolate between the two rendered rows without highlighting a guess. */
-    fun preview(words: List<LyricWord>, index: Double) {
-        if (layout.isLayoutRequested || rows.isEmpty()) return
-        val left = index.toInt()
-        val right = (left + 1).coerceAtMost(words.lastIndex)
-        val from = center(words[left]) ?: return
-        val to = center(words[right]) ?: return
-        val target = (from + (to - from) * (index - left)).toInt() - scroll.height / 2
-        if (target > scroll.scrollY) {
-            clear()
-            scroll.scrollTo(0, target)
-        }
-    }
-
-    private fun center(word: LyricWord): Int? {
-        val index = rows.indexOfFirst {
-            it.sourceLineIndex == word.line && word.columns.first in it.startColumn until it.startColumn + it.text.length
-        }
-        val view = layout.getChildAt(index) ?: return null
-        return (view.top + view.bottom) / 2
     }
 
     fun show(word: LyricWord) {
@@ -70,14 +75,6 @@ internal class LyricHighlight(private val scroll: ScrollView, private val layout
                 setSpan(ForegroundColorSpan(ink), start, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
             }
             marked.add(view)
-        }
-        val first = marked.firstOrNull() ?: return
-        layout.doOnLayout {
-            if (first === marked.firstOrNull()) {
-                val center = (first.top + marked.last().bottom) / 2
-                val target = (center - scroll.height / 2).coerceIn(0, (layout.height - scroll.height).coerceAtLeast(0))
-                if (scroll.scrollY != target) scroll.smoothScrollTo(0, target)
-            }
         }
     }
 }

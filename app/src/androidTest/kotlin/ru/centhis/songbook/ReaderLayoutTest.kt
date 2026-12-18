@@ -5,7 +5,6 @@ import android.graphics.Rect
 import android.text.Spanned
 import android.text.style.BackgroundColorSpan
 import android.widget.ScrollView
-import kotlin.math.abs
 import ru.centhis.songbook.reader.LyricHighlight
 import ru.centhis.songbook.reader.SongLayout
 import ru.centhis.songbook.reader.songLyrics
@@ -37,7 +36,7 @@ class ReaderLayoutTest {
         if (LibraryLocation.selected(context) != null && artist.isDirectory) artist.delete()
     }
 
-    @Test fun followsAndClearsOneWordAtViewportCenter() {
+    @Test fun highlightDoesNotMoveViewportAndRecognitionFollowsManualScroll() {
         val directory = artist.resolve("follow")
         directory.mkdirs()
         val lines = List(80) { if (it % 2 == 0) "Am" else "Свет луны" }
@@ -47,7 +46,7 @@ class ReaderLayoutTest {
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 .putExtra("item", Item("follow", directory.path, "folder")),
         )
-        val centered = CountDownLatch(1)
+        val checked = CountDownLatch(1)
         try {
             instrumentation.runOnMainSync {
                 val rows = activity.findViewById<LinearLayout>(R.id.textSongLayout)
@@ -60,23 +59,26 @@ class ReaderLayoutTest {
                         val lyric = rows.getChildAt(41) as TextView
                         if (!started) {
                             started = true
-                            highlight.bind(SongLayout.rows(lines, 80, 0))
+                            highlight.bind(SongLayout.rows(lines, 80, 0), songLyrics(lines))
+                            check(0 in highlight.visibleWords() && 41 !in highlight.visibleWords())
+                            scroll.scrollTo(0, lyric.top - scroll.height / 4)
+                            check(0 !in highlight.visibleWords() && 41 in highlight.visibleWords())
                             highlight.show(songLyrics(lines)[41])
-                        } else if (abs(lyric.top + lyric.height / 2 - scroll.scrollY - scroll.height / 2) <= 1) {
+                        } else if (scroll.scrollY == lyric.top - scroll.height / 4) {
                             rows.viewTreeObserver.removeOnPreDrawListener(this)
                             val text = lyric.text as? Spanned ?: return true
                             val span = text.getSpans(0, text.length, BackgroundColorSpan::class.java).singleOrNull()
                                 ?: return true
                             val marked = text.subSequence(text.getSpanStart(span), text.getSpanEnd(span))
                             highlight.clear()
-                            if (marked.toString() == "луны" && lyric.text == "Свет луны") centered.countDown()
+                            if (marked.toString() == "луны" && lyric.text == "Свет луны") checked.countDown()
                         }
                         return true
                     }
                 })
                 rows.invalidate()
             }
-            assertTrue("Expected a centered and highlighted lyric", centered.await(8, TimeUnit.SECONDS))
+            assertTrue("Expected highlight without scrolling", checked.await(8, TimeUnit.SECONDS))
         } finally {
             instrumentation.runOnMainSync { activity.finish() }
         }

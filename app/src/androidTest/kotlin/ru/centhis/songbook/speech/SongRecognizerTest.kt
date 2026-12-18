@@ -31,6 +31,16 @@ class SongRecognizerTest {
         val reported = mutableListOf<Int>()
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val directory = runBlocking { SpeechModels.prepare(context, SpeechLanguage.valueOf(requireNotNull(language))) }
+        VoiceDetector(context.assets).use { detector ->
+            val chunk = ShortArray(CHUNK_SAMPLES)
+            var heard = false
+            while (input.remaining() >= chunk.size) {
+                input.get(chunk)
+                if (detector.accept(chunk)) heard = true
+            }
+            assertTrue("No voice detected", heard)
+            input.rewind()
+        }
         val expected = arguments.getString("songExpectedIndex")?.toInt() ?: words.lastIndex
         withSongDecoder(directory, tracker) { decoder ->
             val started = SystemClock.elapsedRealtime()

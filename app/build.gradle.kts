@@ -28,14 +28,17 @@ abstract class PrepareSpeechModels : DefaultTask() {
         destination.mkdirs()
         val directory = cache.get().asFile.apply { mkdirs() }
         for ((model, hash) in hashes.get()) {
-            val name = "vosk-model-small-$model.zip"
+            val name = if (model == "yamnet") "yamnet.tflite" else "vosk-model-small-$model.zip"
+            val sourceUrl = if (model == "yamnet") {
+                "https://storage.googleapis.com/mediapipe-models/audio_classifier/yamnet/float32/1/yamnet.tflite"
+            } else "https://alphacephei.com/vosk/models/$name"
             val archive = directory.resolve(name)
             if (!archive.isFile || archive.sha256() != hash) {
                 check(!offline.get()) { "Missing or invalid $archive. Run Gradle once without --offline." }
                 val temporary = File.createTempFile(name, ".part", directory)
                 try {
                     logger.lifecycle("Downloading $name")
-                    val connection = URI("https://alphacephei.com/vosk/models/$name").toURL().openConnection()
+                    val connection = URI(sourceUrl).toURL().openConnection()
                     connection.connectTimeout = 60_000
                     connection.readTimeout = 90_000
                     connection.getInputStream().use { source ->
@@ -57,6 +60,7 @@ val prepareSpeechModels = tasks.register<PrepareSpeechModels>("prepareSpeechMode
     cache.set(gradle.gradleUserHomeDir.resolve("caches/songbook-vosk"))
     offline.set(gradle.startParameter.isOffline)
     hashes.set(mapOf(
+        "yamnet" to "4d8b4a53282dc83ef04e3e7dbc4fbc98082e34e44ed798e16c3a0cdd4c584faf",
         "ru-0.22" to "961d5ff98a17f4aa6de69864d0aa71fa5bac682301d2b5d17a3f24c5c99a46d4",
         "en-us-0.15" to "30f26242c4eb449f948e42cb302dd7a686cb29a3423a8367f99ff41780942498",
         "fr-0.22" to "cabf6180e177eb9b3a9a9d43a437bd5e549f3a7d09525e5d69a3fed787be12ad",
@@ -64,7 +68,7 @@ val prepareSpeechModels = tasks.register<PrepareSpeechModels>("prepareSpeechMode
 }
 
 android {
-    androidResources.noCompress += "zip"
+    androidResources.noCompress += listOf("zip", "tflite")
     namespace = "ru.centhis.songbook"
     compileSdk = 37
 
@@ -121,6 +125,7 @@ dependencies {
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.11.1")
     implementation("androidx.lifecycle:lifecycle-viewmodel-ktx:2.11.1")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0")
+    implementation("com.google.ai.edge.litert:litert:2.5.0")
     implementation("com.alphacephei:vosk-android:0.3.75")
 
     implementation("com.dropbox.core:dropbox-android-sdk:8.0.2")

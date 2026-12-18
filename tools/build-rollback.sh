@@ -7,7 +7,7 @@ package=ru.centhis.songbook.debug
 certificate=e79e78206f9864b8577048030cd64649fc9d9246b4b1c7e2fc382fa072646071
 tools="${ANDROID_HOME:?Set ANDROID_HOME to your Android SDK}/build-tools/36.0.0"
 commit=$(git rev-parse --verify "refs/tags/$tag^{commit}")
-installed=$(adb shell dumpsys package "$package" | sed -n 's/^ *versionCode=\([0-9]*\).*/\1/p')
+installed=$(adb shell -n dumpsys package "$package" | sed -n 's/^ *versionCode=\([0-9]*\).*/\1/p')
 if [[ ! $installed =~ ^[0-9]+$ ]] || (( installed < 19 || installed >= 2100000000 )); then
     echo "Cannot determine a valid update code for $package" >&2
     exit 1
@@ -18,7 +18,7 @@ mkdir -p "$(dirname "$output")"
 tmp=$(mktemp -d)
 trap 'rm -rf -- "$tmp"' EXIT
 git archive "$commit" | tar -x -C "$tmp"
-(cd "$tmp" && ./gradlew --max-workers=6 :app:assembleDebug "-PsongbookTestVersion=$code")
+(cd "$tmp" && ./gradlew --max-workers=6 :app:assembleDebug "-PsongbookTestVersion=$code" </dev/null)
 apk="$tmp/app/build/outputs/apk/debug/app-debug.apk"
 identity=$("$tools/aapt" dump badging "$apk" | sed -n '1p')
 [[ $identity == "package: name='$package' versionCode='$code' versionName='1.3.0-dev'"* ]] || {

@@ -9,6 +9,9 @@ class LyricTempo {
     private var lastMatch = 0L
     private var lastVoice: Long? = null
     private var lastHint: Long? = null
+    private var hints = 0
+    private var anchor = 0.0
+    private var anchorTime = 0L
     private var lastFrame: Long? = null
     private var speed = 0.0
     private var starting = true
@@ -17,18 +20,32 @@ class LyricTempo {
 
     fun active(now: Long) = lastVoice?.let { now - it in 0 until BREAK_MS } == true
 
-    // A quiet vocal score is useful in accompaniment only when repeated.
-    // It cannot start scrolling on its own or restart an instrumental break.
+    /** Estimated song position, independent of how far the screen has scrolled.
+     * Once a break is established, exclude the five-second detection delay too. */
+    fun expectedWord(now: Long): Double? {
+        if (millisPerWord == 0.0) return null
+        val until = if (active(now)) now else lastVoice ?: return null
+        return anchor + (until - anchorTime).coerceAtLeast(0) / millisPerWord
+    }
+
+    // Sustained vocal evidence can resume an established tempo without words.
+    // Require separate observations, not adjacent overlapping YAMNet frames.
     fun possibleVoice(now: Long) {
         val previous = lastHint
         if (previous != null && now - previous < 700) return
+        hints = if (previous != null && now - previous <= 2000) hints + 1 else 1
         lastHint = now
-        if (previous != null && now - previous <= 3000 && active(now)) voice(now)
+        if (hints >= 2 && active(now) || hints >= 3 && millisPerWord > 0) voice(now)
     }
 
     fun voice(now: Long) {
         if (!active(now)) {
-            if (now - lastMatch >= BREAK_MS) lastWord = -1
+            expectedWord(now)?.let {
+                anchor = it
+                anchorTime = now
+                lastWord = -1
+            }
+            hints = 0
             lastHint = null
             speed = 0.0
             starting = true
@@ -39,6 +56,12 @@ class LyricTempo {
     }
 
     fun matched(index: Int, now: Long, offsetPixels: Int) {
+        // After a break we already know the pace. Use the first accepted
+        // lyric as a new anchor without measuring across the instrumental.
+        if (millisPerWord > 0 && !active(now)) {
+            voice(now)
+            lastWord = -1
+        }
         // Two advancing matches at a plausible pace are independent evidence
         // of singing, even when accompaniment masks the voice classifier.
         if (index == lastWord && now - lastMatch < BREAK_MS) return
@@ -59,6 +82,8 @@ class LyricTempo {
                 }
             }
         }
+        anchor = index.toDouble()
+        anchorTime = now
         lastWord = index
         lastMatch = now
         centerError = offsetPixels.toDouble()

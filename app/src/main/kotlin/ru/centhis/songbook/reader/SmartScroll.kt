@@ -30,6 +30,7 @@ internal class SmartScroll(
     private val scroll = binding.textScrollView
     private val layout = binding.textSongLayout
     @Volatile private var visible = IntRange.EMPTY
+    @Volatile private var expectedWord: Double? = null
     private val button = binding.smartScrollBtn
     private val highlight = LyricHighlight(binding.textScrollView, binding.textSongLayout)
     private var words = emptyList<LyricWord>()
@@ -81,6 +82,7 @@ internal class SmartScroll(
                 visible = highlight.visibleWords()
                 val tracker = withContext(Dispatchers.Default) { LyricsTracker(lyrics, visible.first, visible) }
                 val pace = LyricTempo()
+                expectedWord = null
                 var markedAt = 0L
                 val projection = launch {
                     var fraction = 0.0
@@ -88,6 +90,7 @@ internal class SmartScroll(
                         awaitFrame()
                         visible = highlight.visibleWords()
                         val now = SystemClock.elapsedRealtime()
+                        expectedWord = pace.expectedWord(now)
                         if (!pace.active(now)) {
                             if (markedAt != 0L && now - markedAt >= 1500) {
                                 highlight.clear()
@@ -106,7 +109,7 @@ internal class SmartScroll(
                 }
                 try {
                     SongRecognizer(activity.assets).listen(
-                        directory, tracker, { visible }, loading::cancel,
+                        directory, tracker, { visible }, { expectedWord }, loading::cancel,
                         onVoice = { confirmed ->
                             val now = SystemClock.elapsedRealtime()
                             if (confirmed) pace.voice(now) else pace.possibleVoice(now)

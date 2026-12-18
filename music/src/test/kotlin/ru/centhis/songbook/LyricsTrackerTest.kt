@@ -9,6 +9,33 @@ import ru.centhis.songbook.reader.PerformancePosition
 import ru.centhis.songbook.reader.lyricWords
 
 class LyricsTrackerTest {
+    @Test fun anAlreadySungRefrainCannotBeatTheIdenticalOneAhead() {
+        val tracker = tracker("пока горят огни " + "ветер ".repeat(16) + "пока горят огни", 3)
+        assertEquals(21, tracker.accept("пока горят огни", true))
+    }
+
+    @Test fun timeDistinguishesFirstRefrainFromMissedFirstAndLaterRefrain() {
+        val text = "пока горят огни " + "ветер ".repeat(16) + "пока горят огни"
+        val early = tracker(text)
+        early.expectedWord = 2.0
+        assertEquals(2, early.accept("пока горят огни", true))
+        early.follow(2)
+        assertEquals(2, early.accept("пока горят огни", true))
+        val late = tracker(text)
+        late.expectedWord = 20.5
+        assertEquals(21, late.accept("пока горят огни", true))
+        val fragment = tracker(text)
+        fragment.expectedWord = 19.5
+        assertEquals(19, fragment.accept("пока", false))
+        assertEquals(20, fragment.accept("пока горят", false))
+    }
+
+    @Test fun timingCannotMoveAnIsolatedWordToAnUnrelatedLine() {
+        val tracker = tracker("когда горят огни где светит солнце когда гремит гроза")
+        tracker.expectedWord = 6.0
+        assertEquals(0, tracker.accept("когда", false))
+    }
+
     @Test fun visibleWindowRestrictsGrammarAndMatchingButKeepsSourceIndices() {
         val words = "hidden phrase outside sunshine morning river beyond another field".split(" ")
         val tracker = LyricsTracker(words).inWindow(3..5, 0)

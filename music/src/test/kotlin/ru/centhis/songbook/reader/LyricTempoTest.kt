@@ -75,7 +75,7 @@ class LyricTempoTest {
         assertTrue(frame(9000) > 0)
         assertEquals(0.0, frame(10100), 0.0)
         tempo.matched(14, 10200, 0)
-        assertEquals(0.0, frame(10300), 0.0)
+        assertTrue(frame(10300) > 0.0)
     }
 
     @Test fun weakEvidenceOnlySustainsAnEstablishedPerformance() {
@@ -112,6 +112,40 @@ class LyricTempoTest {
             assertTrue("Sudden speed change at $ms", kotlin.math.abs(distance - previous) <= previous * 0.0031)
             previous = distance
         }
+    }
+
+    @Test fun firstMatchAfterBreakResumesWithoutIncludingTheBreakInTempo() {
+        start()
+        assertEquals(0.0, frame(15000), 0.0)
+        tempo.matched(16, 16000, 0)
+        assertTrue(frame(16020) in 0.0001..0.05)
+        for (ms in 16040L..20000L step 20) frame(ms)
+        assertTrue(frame(20020) in 0.76..0.81)
+    }
+
+    @Test fun silenceAndIsolatedWeakSoundsCannotRestartTheSong() {
+        start()
+        assertEquals(0.0, frame(7000), 0.0)
+        tempo.possibleVoice(10000)
+        tempo.possibleVoice(10100)
+        assertEquals(0.0, frame(11000), 0.0)
+        tempo.possibleVoice(15000)
+        assertEquals(0.0, frame(15020), 0.0)
+    }
+
+    @Test fun instrumentalTimeIsNotCountedEvenWhenOnlyWeakVocalsResumeTheSong() {
+        start()
+        tempo.voice(4000)
+        assertEquals(8.0, tempo.expectedWord(4000)!!, 0.01)
+        assertEquals(8.0, tempo.expectedWord(60000)!!, 0.01)
+        tempo.possibleVoice(61000)
+        tempo.possibleVoice(61800)
+        assertTrue(!tempo.active(61800))
+        tempo.possibleVoice(62600)
+        assertTrue(tempo.active(62600))
+        assertEquals(8.0, tempo.expectedWord(62600)!!, 0.01)
+        assertTrue(frame(62620) in 0.0001..0.05)
+        assertEquals(10.0, tempo.expectedWord(63600)!!, 0.01)
     }
 
     @Test fun delayedFrameCannotCauseCatchUpJump() {

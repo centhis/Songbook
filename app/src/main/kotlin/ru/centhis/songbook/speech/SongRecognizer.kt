@@ -31,6 +31,7 @@ internal class SongRecognizer(private val assets: AssetManager) {
         directory: File,
         tracker: LyricsTracker,
         visible: () -> IntRange,
+        expectedWord: () -> Double?,
         onReady: () -> Unit,
         onVoice: (confirmed: Boolean) -> Unit,
         onWord: (Int) -> Unit
@@ -75,7 +76,7 @@ internal class SongRecognizer(private val assets: AssetManager) {
                             received += count
                             if (received == samples.size) {
                                 decoder.updateWindow(visible())
-                                val index = decoder.accept(samples, received)
+                                val index = decoder.accept(samples, received, expectedWord())
                                 if (decoder.heardWords) speechChunksLeft = 2 * SAMPLE_RATE / CHUNK_SAMPLES
                                 else if (speechChunksLeft > 0) speechChunksLeft--
                                 val evidence = voice.accept(samples)
@@ -177,7 +178,10 @@ internal class SongDecoder(
     private val bassCut = BassCut(SAMPLE_RATE)
     private val buffer = ShortArray(CHUNK_SAMPLES)
 
-    fun accept(samples: ShortArray, count: Int): Int? {
+    fun accept(samples: ShortArray, count: Int, expectedWord: Double? = null): Int? {
+        original.tracker.expectedWord = expectedWord
+        filtered?.tracker?.expectedWord = expectedWord
+        highPass?.tracker?.expectedWord = expectedWord
         val main = original.accept(samples, count)
         val size = if (filtered == null) 0 else signal.process(samples, count, buffer)
         val alternative = if (size > 0) filtered?.accept(buffer, size) else null

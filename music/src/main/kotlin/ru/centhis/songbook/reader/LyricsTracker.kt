@@ -49,6 +49,8 @@ class LyricsTracker(
         .let { if (it < 0) tokens.size else it }
 
     private val occurrences = tokens.groupingBy { it.comparison }.eachCount()
+    // Supplied by the audio thread before each chunk, in original word indices.
+    var expectedWord: Double? = null
     private var history = emptyList<String>()
     var confirmedPosition: Int? = null
         private set
@@ -96,15 +98,18 @@ class LyricsTracker(
         val recovery = if (current.isNotEmpty() && (local == null || local.count < 3)) {
             recover(history + current, history.size)
         } else null
-        val match = when {
+        val selected = when {
             recovery == null -> local
             local == null || recovery.end >= local.end || recovery.count > local.count + 1 -> recovery
             else -> local
         }
+        val match = selected?.let(::timedRepeat)
         confirmedPosition = null
         // A noisy three-word partial can coincide with another verse. Wait
         // for a final result or more context before a large relocation.
-        if (!isFinal && match != null && abs(match.start - next) > 12 && match.count < 4) {
+        if (!isFinal && match != null && abs(match.start - next) > 12 && match.count < 4 &&
+            (match === selected || abs(tokens[match.end].wordIndex - (expectedWord ?: -1.0)) > 3)
+        ) {
             partial = null
             return null
         }
@@ -290,6 +295,10 @@ class LyricsTracker(
 
     private fun better(candidate: Alignment, best: Alignment?): Boolean {
         if (best == null) return true
+        if (expectedWord == null && samePhrase(candidate, best)) {
+            val ahead = candidate.end >= next
+            if (ahead != (best.end >= next)) return ahead
+        }
         val score = candidate.score - distancePenalty(candidate)
         val bestScore = best.score - distancePenalty(best)
         return when {
@@ -299,6 +308,48 @@ class LyricsTracker(
                 abs(candidate.start - next) < abs(best.start - next)
             else -> candidate.start > best.start
         }
+    }
+
+    /** Only move an alignment to an identical printed passage. Compare the
+     * last heard word, since partial results include earlier words too. */
+    private fun timedRepeat(match: Alignment): Alignment {
+        val target = expectedWord ?: return match
+        if (target < window.first || target > window.last + 1) return match
+        val span = match.end - match.start
+        val single = span == 0
+        val word = tokens[match.end].comparison
+        if (occurrences[word] == 1) return match
+        var winner = match.end
+        var distance = abs(tokens[winner].wordIndex - target)
+        for (end in span until tokens.size) {
+            if (tokens[end].comparison != word) continue
+            // An isolated common word is ambiguous. Require matching printed
+            // neighbours to identify a repeated line, not just a repeated word.
+            if (single && !sameContext(match.end, end)) continue
+            if (!identical(match.start, end - span, span)) continue
+            val difference = abs(tokens[end].wordIndex - target)
+            if (difference < distance || difference == distance && winner < next && end >= next) {
+                winner = end
+                distance = difference
+            }
+        }
+        return if (winner == match.end) match else match.copy(start = winner - span, end = winner)
+    }
+
+    private fun sameContext(first: Int, second: Int): Boolean =
+        (-2..0).any { offset ->
+            val a = first + offset
+            val b = second + offset
+            a >= 0 && b >= 0 && maxOf(a, b) + 2 < tokens.size && identical(a, b, 2)
+        }
+
+    private fun identical(a: Int, b: Int, span: Int) =
+        (0..span).all { i -> tokens[a + i].comparison == tokens[b + i].comparison }
+
+    private fun samePhrase(a: Alignment, b: Alignment): Boolean {
+        if (a.count < 2 || a.count != b.count || a.score != b.score || a.exactCount != b.exactCount ||
+            a.end - a.start != b.end - b.start || a.start == b.start) return false
+        return identical(a.start, b.start, a.end - a.start)
     }
 
     private fun distancePenalty(candidate: Alignment): Int {

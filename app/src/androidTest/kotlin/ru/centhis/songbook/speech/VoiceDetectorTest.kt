@@ -7,6 +7,7 @@ import kotlin.math.sin
 import org.junit.Assert.assertFalse
 import org.junit.Test
 import ru.centhis.songbook.reader.LyricsTracker
+import ru.centhis.songbook.reader.LyricTempo
 
 class VoiceDetectorTest {
     private val context = InstrumentationRegistry.getInstrumentation().targetContext
@@ -15,13 +16,25 @@ class VoiceDetectorTest {
         VoiceDetector(context.assets).use { detector ->
             val chunk = ShortArray(CHUNK_SAMPLES)
             repeat(20) { assertFalse(detector.accept(chunk) == VoiceEvidence.CONFIRMED) }
+            val tempo = LyricTempo()
+            tempo.voice(0)
+            tempo.matched(0, 0, 0)
+            tempo.matched(1, 500, 0)
+            tempo.matched(2, 1000, 0)
+            assertFalse(tempo.active(7000))
             val chord = listOf(82.41, 123.47, 164.81, 196.0, 246.94, 329.63)
             repeat(60) { block ->
                 for (i in chunk.indices) {
                     val t = (block % 10 * chunk.size + i).toDouble() / SAMPLE_RATE
                     chunk[i] = (chord.sumOf { sin(2 * PI * it * t) } * 4500 * exp(-3 * t)).toInt().toShort()
                 }
-                assertFalse(detector.accept(chunk) == VoiceEvidence.CONFIRMED)
+                val now = 7000L + block * 100
+                when (detector.accept(chunk)) {
+                    VoiceEvidence.CONFIRMED -> tempo.voice(now)
+                    VoiceEvidence.ACCOMPANIED -> tempo.possibleVoice(now)
+                    else -> Unit
+                }
+                assertFalse("Chord restarted scrolling at block $block", tempo.active(now))
             }
         }
     }

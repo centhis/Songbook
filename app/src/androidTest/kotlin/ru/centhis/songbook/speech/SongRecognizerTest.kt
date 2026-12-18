@@ -11,6 +11,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeNotNull
 import org.junit.Test
 import ru.centhis.songbook.reader.LyricsTracker
+import ru.centhis.songbook.reader.LyricTempo
 
 /** Optional device test using a bundled model and PCM supplied by the test operator. */
 class SongRecognizerTest {
@@ -34,10 +35,29 @@ class SongRecognizerTest {
         VoiceDetector(context.assets).use { detector ->
             val chunk = ShortArray(CHUNK_SAMPLES)
             var heard = false
-            while (input.remaining() >= chunk.size) {
-                input.get(chunk)
-                if (detector.accept(chunk) == VoiceEvidence.CONFIRMED) heard = true
+            val paused = LyricTempo()
+            paused.voice(0)
+            paused.matched(0, 0, 0)
+            paused.matched(1, 500, 0)
+            paused.matched(2, 1000, 0)
+            var now = 9000L
+            assertTrue(!paused.active(now))
+            repeat(2) {
+                input.rewind()
+                while (input.remaining() >= chunk.size) {
+                    input.get(chunk)
+                    now += 100
+                    when (detector.accept(chunk)) {
+                        VoiceEvidence.CONFIRMED -> {
+                            heard = true
+                            paused.voice(now)
+                        }
+                        VoiceEvidence.ACCOMPANIED -> paused.possibleVoice(now)
+                        else -> Unit
+                    }
+                }
             }
+            assertTrue("Audio alone did not resume scrolling", paused.active(now))
             // In a masked-voice sample, keep testing decoder output even
             // when YAMNet missed every vocal frame, as in the live reader.
             if (arguments.getString("songMasked") == "true") {
@@ -47,6 +67,12 @@ class SongRecognizerTest {
             }
             input.rewind()
         }
+        val tempo = LyricTempo()
+        tempo.voice(0)
+        tempo.matched(0, 0, 0)
+        tempo.matched(1, 500, 0)
+        tempo.matched(2, 1000, 0)
+        assertTrue(!tempo.active(9000))
         val expected = arguments.getString("songExpectedIndex")?.toInt() ?: words.lastIndex
         withSongDecoder(directory, tracker) { decoder ->
             val started = SystemClock.elapsedRealtime()
@@ -56,6 +82,11 @@ class SongRecognizerTest {
                 val count = minOf(input.remaining(), samples.size)
                 input.get(samples, 0, count)
                 decoder.accept(samples, count)?.let {
+                    if (reported.isEmpty()) {
+                        val now = 9000L + input.position() * 1000L / SAMPLE_RATE
+                        tempo.matched(it, now, 0)
+                        assertTrue("First decoded word did not restart scrolling", tempo.advance(now + 20, 20.0, 1000) > 0)
+                    }
                     reported.add(it)
                     positions.add("${input.position() / CHUNK_SAMPLES}:$it")
                 }

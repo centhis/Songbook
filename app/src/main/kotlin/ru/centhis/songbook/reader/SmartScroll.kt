@@ -2,6 +2,7 @@ package ru.centhis.songbook.reader
 
 import android.Manifest
 import android.content.pm.PackageManager
+import android.os.SystemClock
 import android.util.Log
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
@@ -10,6 +11,8 @@ import androidx.appcompat.content.res.AppCompatResources
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.launch
@@ -75,8 +78,25 @@ internal class SmartScroll(
             try {
                 val directory = SpeechModels.prepare(activity.applicationContext, language)
                 val tracker = withContext(Dispatchers.Default) { LyricsTracker(lyrics, start) }
-                SongRecognizer().listen(directory, tracker, loading::cancel) { index ->
-                    words.getOrNull(index)?.let(highlight::show)
+                val pace = LyricTempo(words)
+                val projection = launch {
+                    var previous: Double? = null
+                    while (isActive) {
+                        delay(40)
+                        val estimate = pace.projected(SystemClock.elapsedRealtime())
+                        if (estimate != null && estimate != previous) highlight.preview(words, estimate)
+                        previous = estimate
+                    }
+                }
+                try {
+                    SongRecognizer().listen(directory, tracker, loading::cancel) { index ->
+                        words.getOrNull(index)?.let { word ->
+                            pace.matched(index, SystemClock.elapsedRealtime())
+                            highlight.show(word)
+                        }
+                    }
+                } finally {
+                    projection.cancel()
                 }
             } catch (cancelled: CancellationException) {
                 throw cancelled

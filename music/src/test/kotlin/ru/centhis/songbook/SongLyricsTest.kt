@@ -19,6 +19,14 @@ class SongLyricsTest {
         }
     }
 
+    @Test fun skipsInstructionsAndPreservesSourceOffsets() {
+        val lines = listOf("Каподастр на 3-м ладу", "Вступление: Em G Am C }x4", " Em }x2",
+            "Em G/F# G", "Bm С", "B A - 2p. Em - 2p.", "[Chorus]", "Куплет 1: Лети со мной")
+        val words = songLyrics(lines)
+        assertEquals(listOf("Лети", "со", "мной"), words.map { it.text })
+        assertEquals("Лети", lines[words.first().line].substring(words.first().columns))
+    }
+
     @Test fun languageUsesLyricsAndSupportsUnaccentedFrench() {
         fun language(line: String) = detectLanguage(songLyrics(listOf("Am F C G", line)).map { it.text })
         assertEquals(LyricLanguage.RU, language("Вечер над рекой"))

@@ -175,7 +175,9 @@ class LyricsTrackerTest {
         assertNull(position.update(4, 3))
         assertNull(position.update(null, 50))
         assertEquals(25, position.update(25, null))
-        assertEquals(3, position.update(3, null))
+        assertNull(position.update(3, null))
+        assertEquals(3, position.update(3, null, originalConfirmed = true))
+        assertEquals(91, position.update(null, 91, filteredConfirmed = true))
     }
 
     @Test fun expectedWordsAdvanceIndependentlyInEachStream() {

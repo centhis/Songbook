@@ -1,19 +1,22 @@
 package ru.centhis.songbook.reader
 
-/** Both recognizers see the same performance. Their partial results can arrive out of order. */
+/** Reject stale results from either decoder. A return to a previous verse
+ * needs a confirmed phrase, never just a delayed partial or an isolated word. */
 class PerformancePosition(start: Int) {
-    private var cursor = start - 1
-    private var lastOriginal = cursor
+    var cursor = start - 1
+        private set
 
-    fun update(original: Int?, filtered: Int?): Int? {
-        // The original stream can relocate to a repeated passage. The filtered
-        // stream only fills gaps nearby, and must not drag the reader back.
-        val repeatedSection = original != null && original < lastOriginal - 5
-        if (original != null) lastOriginal = original
+    fun update(
+        original: Int?,
+        filtered: Int?,
+        originalConfirmed: Boolean = false,
+        filteredConfirmed: Boolean = false,
+    ): Int? {
         val next = when {
-            original != null && repeatedSection -> original
             original != null && original > cursor -> original
-            filtered != null && filtered in (cursor + 1)..(cursor + 12) -> filtered
+            filtered != null && filtered > cursor && (filteredConfirmed || filtered - cursor <= 12) -> filtered
+            original != null && originalConfirmed && original < cursor - 5 -> original
+            filtered != null && filteredConfirmed && filtered < cursor - 5 -> filtered
             else -> return null
         }
         cursor = next

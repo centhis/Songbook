@@ -19,6 +19,7 @@ import org.vosk.LibVosk
 import org.vosk.LogLevel
 import org.vosk.Model
 import org.vosk.Recognizer
+import ru.centhis.songbook.reader.BassCut
 import ru.centhis.songbook.reader.LyricsTracker
 import ru.centhis.songbook.reader.PerformancePosition
 import ru.centhis.songbook.reader.VocalSignal
@@ -115,13 +116,18 @@ internal inline fun <T> withSongDecoder(directory: File, tracker: LyricsTracker,
             else Recognizer(model, SAMPLE_RATE.toFloat(), JSONArray(vocabulary).toString())
         original.use {
             val primary = SpeechStream(original, tracker, native)
-            if (vocabulary == null) return block(SongDecoder(primary, null, tracker.startIndex))
+            if (vocabulary == null) return block(SongDecoder(primary, null, null, tracker.startIndex))
 
             val second = tracker.independentTracker()
             val hints = PhraseHints(vocabulary, second)
             Recognizer(model, SAMPLE_RATE.toFloat(), hints.grammar()).use { filtered ->
                 val secondary = SpeechStream(filtered, second, native, hints)
-                return block(SongDecoder(primary, secondary, tracker.startIndex))
+                val third = tracker.independentTracker()
+                val bassHints = PhraseHints(vocabulary, third)
+                Recognizer(model, SAMPLE_RATE.toFloat(), bassHints.grammar()).use { highPass ->
+                    val treble = SpeechStream(highPass, third, native, bassHints)
+                    return block(SongDecoder(primary, secondary, treble, tracker.startIndex))
+                }
             }
         }
     }
@@ -133,9 +139,9 @@ internal class PhraseHints(private val phrases: List<String>, private val tracke
     private var anchor = tracker.startIndex
 
     fun grammar(): String {
-        val expected = tracker.expectedVocabulary()
+        val expected = tracker.expectedVocabulary(48)
         val nearby = phrases.filter { phrase -> ' ' in phrase && phrase.split(' ').all { it in expected } }
-        return JSONArray(phrases).apply { repeat(6) { nearby.forEach { put(it) } } }.toString()
+        return JSONArray(phrases).apply { repeat(3) { nearby.forEach { put(it) } } }.toString()
     }
 
     fun afterEndpoint(index: Int): String? {
@@ -148,32 +154,50 @@ internal class PhraseHints(private val phrases: List<String>, private val tracke
 internal class SongDecoder(
     private val original: SpeechStream,
     private val filtered: SpeechStream?,
+    private val highPass: SpeechStream?,
     start: Int,
 ) {
     private val position = PerformancePosition(start)
     private val signal = VocalSignal()
+    private val bassCut = BassCut(SAMPLE_RATE)
     private val buffer = ShortArray(CHUNK_SAMPLES)
 
     fun accept(samples: ShortArray, count: Int): Int? {
         val main = original.accept(samples, count)
         val size = if (filtered == null) 0 else signal.process(samples, count, buffer)
         val alternative = if (size > 0) filtered?.accept(buffer, size) else null
-        return position.update(main, alternative)
+        if (highPass != null) bassCut.process(samples, count, buffer)
+        return merge(main, alternative, highPass?.accept(buffer, count))
     }
 
-    fun finish(): Int? = position.update(original.finish(), filtered?.finish())
+    private fun merge(main: Int?, vocal: Int?, treble: Int?): Int? {
+        val previous = position.cursor
+        val useVocal = vocal != null && (vocal > previous || treble == null)
+        val alternative = if (useVocal) vocal else treble
+        val stream = if (useVocal) filtered else highPass
+        val index = position.update(
+            main, alternative,
+            main != null && main == original.tracker.confirmedPosition,
+            alternative != null && alternative == stream?.tracker?.confirmedPosition,
+        ) ?: return null
+        original.tracker.follow(index, index < previous)
+        filtered?.tracker?.follow(index, index < previous)
+        highPass?.tracker?.follow(index, index < previous)
+        return index
+    }
+
+    fun finish(): Int? = merge(original.finish(), filtered?.finish(), highPass?.finish())
 }
 
 internal class SpeechStream(
     private val recognizer: Recognizer,
-    private val tracker: LyricsTracker,
+    val tracker: LyricsTracker,
     native: NativeLibrary,
     private val hints: PhraseHints? = null,
 ) {
     // Java's boolean wrapper discards the C API's -1 decoding-error return value.
     private val acceptWaveform = native.getFunction("vosk_recognizer_accept_waveform_s")
     private var previousPartial: String? = null
-    private var lastReported: Int? = null
 
     fun accept(samples: ShortArray, count: Int): Int? = when (
         val status = acceptWaveform.invokeInt(arrayOf(recognizer.pointer, samples, count))
@@ -181,7 +205,7 @@ internal class SpeechStream(
         0 -> report(recognizer.partialResult, false)
         1 -> report(recognizer.result, true).also {
             // A grammar change is only safe after Vosk has finalized the utterance.
-            lastReported?.let { index -> hints?.afterEndpoint(index)?.let(recognizer::setGrammar) }
+            hints?.afterEndpoint(tracker.position)?.let(recognizer::setGrammar)
         }
         else -> throw IOException("Speech decoding failed: $status")
     }
@@ -192,9 +216,6 @@ internal class SpeechStream(
         val text = JSONObject(result).getString(if (isFinal) "text" else "partial")
         if (!isFinal && previousPartial == text) return null
         previousPartial = if (isFinal) null else text
-        val index = tracker.accept(text, isFinal) ?: return null
-        if (index == lastReported) return null
-        lastReported = index
-        return index
+        return tracker.accept(text, isFinal)
     }
 }

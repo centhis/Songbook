@@ -42,11 +42,30 @@ class LyricsTracker(private val words: List<String>, val startIndex: Int = 0) {
     }
     private var next = tokens.indexOfFirst { it.wordIndex >= startIndex.coerceAtLeast(0) }
         .let { if (it < 0) tokens.size else it }
+
+    private val occurrences = tokens.groupingBy { it.comparison }.eachCount()
+    private var history = emptyList<String>()
+    var confirmedPosition: Int? = null
+        private set
+
+    val position: Int get() = tokens.getOrNull(next)?.wordIndex ?: words.size
+
     fun independentTracker() = LyricsTracker(words, startIndex)
 
-    fun expectedVocabulary(): Set<String> =
+    /** A match from either stream updates the shared anchor, without counting
+     * the two readings of the same sound as two independent confirmations. */
+    fun follow(index: Int, rewind: Boolean = false) {
+        val after = tokens.indexOfFirst { it.wordIndex > index }.let { if (it == -1) tokens.size else it }
+        if (!rewind && after <= next) return
+        next = after
+        displayed = index
+        partial = null
+        history = emptyList()
+    }
+
+    fun expectedVocabulary(size: Int = 16): Set<String> =
         printedWords.asSequence().dropWhile { it.wordIndex < (tokens.getOrNull(next)?.wordIndex ?: words.size) }
-            .take(16).map { it.spelling }.toSet()
+            .take(size).map { it.spelling }.toSet()
 
     private var partial: Alignment? = null
     private var displayed = startIndex.coerceIn(0, words.size) - 1
@@ -60,7 +79,19 @@ class LyricsTracker(private val words: List<String>, val startIndex: Int = 0) {
             .flatMap { word -> word.value.lowercase(Locale.ROOT).split(wordSeparators).asSequence() }
             .map(::comparison)
             .toList()
-        val match = if (heard.isEmpty() && isFinal) partial else align(heard)
+        // Only committed words from preceding utterances may support a new
+        // hypothesis. Vosk rewrites (and sometimes retracts) its partials.
+        val current = heard.takeLast(32)
+        val local = if (current.isEmpty() && isFinal) partial else align(current)
+        val recovery = if (current.isNotEmpty() && (local == null || local.count < 3)) {
+            recover(history + current, history.size)
+        } else null
+        val match = when {
+            recovery == null -> local
+            local == null || recovery.end >= local.end || recovery.count > local.count + 1 -> recovery
+            else -> local
+        }
+        confirmedPosition = null
         // A noisy three-word partial can coincide with another verse. Wait
         // for a final result or more context before a large relocation.
         if (!isFinal && match != null && abs(match.start - next) > 12 && match.count < 4) {
@@ -69,7 +100,17 @@ class LyricsTracker(private val words: List<String>, val startIndex: Int = 0) {
         }
         if (isFinal) {
             partial = null
-            if (match != null) next = match.end + 1
+            if (match != null) {
+                next = match.end + 1
+                if (match.count >= 3 || distinctivePair(match.start, match.end)) {
+                    confirmedPosition = tokens[match.end].wordIndex
+                }
+            }
+            history = when {
+                match != null && match.count >= 2 -> emptyList()
+                current.isEmpty() -> history.drop(3)
+                else -> (history + current).takeLast(10)
+            }
         } else {
             partial = match
         }
@@ -84,24 +125,14 @@ class LyricsTracker(private val words: List<String>, val startIndex: Int = 0) {
 
     /**
      * Includes vocabulary and phrases across the song for resynchronization.
-     * Additional overlapping phrases near the current position bias recognition
-     * toward the expected verse or refrain.
+     * Longer phrases are available in every verse, including after a skip.
      */
     fun grammar(): List<String> {
         val phrases = linkedSetOf("[unk]")
         for (word in printedWords) phrases += word.spelling
         for (token in tokens) phrases += token.spelling
         for (start in tokens.indices) {
-            for (length in 2..3) {
-                if (start + length <= tokens.size) {
-                    phrases += tokens.subList(start, start + length).joinToString(" ") { it.spelling }
-                }
-            }
-        }
-        val windowStart = (next - 6).coerceAtLeast(0)
-        val windowEnd = (next + 60).coerceAtMost(tokens.size)
-        for (start in windowStart until windowEnd) {
-            for (length in 4..6) {
+            for (length in 2..6) {
                 if (start + length <= tokens.size) {
                     phrases += tokens.subList(start, start + length).joinToString(" ") { it.spelling }
                 }
@@ -117,6 +148,42 @@ class LyricsTracker(private val words: List<String>, val startIndex: Int = 0) {
             }
         }
         return phrases.toList()
+    }
+
+    private fun distinctivePair(first: Int, last: Int): Boolean {
+        val a = tokens[first].comparison
+        val b = tokens[last].comparison
+        return first != last && a.length >= 5 && b.length >= 5 && a.length + b.length >= 12 &&
+            occurrences[a] == 1 && occurrences[b] == 1
+    }
+
+    /** Find ordered anchors anywhere, even when Vosk split the phrase at
+     * breathing pauses. Only paths ending in this utterance can move the cursor. */
+    private fun recover(heard: List<String>, boundary: Int): Alignment? {
+        val paths = arrayOfNulls<Alignment>(tokens.size)
+        var best: Alignment? = null
+        for ((h, word) in heard.withIndex()) {
+            if (word.length < 3) continue
+            // Descending traversal prevents a single word matching twice.
+            for (end in tokens.indices.reversed()) {
+                if (tokens[end].comparison != word) continue
+                var path = Alignment(end, end, 1, 1, 1, EXACT)
+                for (previous in maxOf(0, end - 10) until end) {
+                    val prior = paths[previous] ?: continue
+                    if (tokens[previous].comparison == word) continue
+                    val score = prior.score + EXACT - minOf(3, end - previous - 1)
+                    if (score > path.score) {
+                        path = Alignment(prior.start, end, prior.count + 1, prior.count + 1, 1, score)
+                    }
+                }
+                if (path.score >= (paths[end]?.score ?: 0)) paths[end] = path
+                if (h < boundary || path.count < 2) continue
+                val strong = path.count >= 3 && path.score >= 10 || distinctivePair(path.start, end)
+                val nearby = path.start in next..(next + 6) && path.score >= 7
+                if ((strong || nearby) && better(path, best)) best = path
+            }
+        }
+        return best
     }
 
     private fun align(heard: List<String>): Alignment? {
@@ -200,7 +267,12 @@ class LyricsTracker(private val words: List<String>, val startIndex: Int = 0) {
         }
         return when {
             distance < -6 || distance > 12 -> strong
-            distance > 3 -> candidate.count >= 2 && candidate.exactCount >= 1
+            distance > 3 -> candidate.count >= 2 && candidate.exactCount >= 1 ||
+                candidate.exactCount == 1 && tokens[candidate.end].comparison.let {
+                    it.length >= 6 && occurrences[it] == 1 ||
+                        distance <= 6 && it.length >= 4 && tokens.subList(next, minOf(next + 12, tokens.size))
+                            .count { token -> token.comparison == it } == 1
+                }
             candidate.count > 1 -> true
             candidate.start <= next -> true
             else -> candidate.exactCount == 1 && tokens[candidate.start].comparison.length >= 3

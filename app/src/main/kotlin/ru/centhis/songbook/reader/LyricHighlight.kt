@@ -32,6 +32,28 @@ internal class LyricHighlight(private val scroll: ScrollView, private val layout
         current = null
     }
 
+    /** Interpolate between the two rendered rows without highlighting a guess. */
+    fun preview(words: List<LyricWord>, index: Double) {
+        if (layout.isLayoutRequested || rows.isEmpty()) return
+        val left = index.toInt()
+        val right = (left + 1).coerceAtMost(words.lastIndex)
+        val from = center(words[left]) ?: return
+        val to = center(words[right]) ?: return
+        val target = (from + (to - from) * (index - left)).toInt() - scroll.height / 2
+        if (target > scroll.scrollY) {
+            clear()
+            scroll.scrollTo(0, target)
+        }
+    }
+
+    private fun center(word: LyricWord): Int? {
+        val index = rows.indexOfFirst {
+            it.sourceLineIndex == word.line && word.columns.first in it.startColumn until it.startColumn + it.text.length
+        }
+        val view = layout.getChildAt(index) ?: return null
+        return (view.top + view.bottom) / 2
+    }
+
     fun show(word: LyricWord) {
         clear()
         current = word

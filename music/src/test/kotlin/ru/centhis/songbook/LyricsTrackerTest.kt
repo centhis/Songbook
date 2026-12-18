@@ -5,6 +5,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import ru.centhis.songbook.reader.LyricsTracker
+import ru.centhis.songbook.reader.PerformancePosition
 import ru.centhis.songbook.reader.lyricWords
 
 class LyricsTrackerTest {
@@ -157,6 +158,32 @@ class LyricsTrackerTest {
         assertEquals(0, tracker.accept("hello", false))
         assertEquals(0, tracker.accept("", true))
         assertEquals(1, tracker.accept("world", true))
+    }
+
+    @Test fun distantPartialCannotFlashAnotherVerse() {
+        val tracker = tracker("near the sea " + "away ".repeat(15) + "the day ends")
+        assertEquals(0, tracker.accept("near", true))
+        assertNull(tracker.accept("the day ends", false))
+        assertEquals(1, tracker.accept("the", true))
+        assertEquals(20, tracker.accept("the day ends", true))
+    }
+
+    @Test fun filteredStreamFillsGapsWithoutPullingBackOrJumpingAhead() {
+        val position = PerformancePosition(2)
+        assertEquals(3, position.update(3, 4))
+        assertEquals(5, position.update(null, 5))
+        assertNull(position.update(4, 3))
+        assertNull(position.update(null, 50))
+        assertEquals(25, position.update(25, null))
+        assertEquals(3, position.update(3, null))
+    }
+
+    @Test fun expectedWordsAdvanceIndependentlyInEachStream() {
+        val primary = tracker("morning rain " + "sky ".repeat(14) + "sunshine")
+        val second = primary.independentTracker()
+        assertEquals(1, second.accept("morning rain", true))
+        assertTrue("sunshine" in second.expectedVocabulary())
+        assertTrue("morning" in primary.expectedVocabulary())
     }
 
     private fun tracker(lyrics: String, startIndex: Int = 0): LyricsTracker =

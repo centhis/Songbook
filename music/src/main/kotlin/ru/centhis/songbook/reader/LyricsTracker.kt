@@ -19,7 +19,7 @@ fun lyricWords(text: String): List<IntRange> =
  * Aligns cumulative speech-recognition hypotheses to the printed lyrics. A final
  * hypothesis commits the new position; partial hypotheses share the same anchor.
  */
-class LyricsTracker(words: List<String>, startIndex: Int = 0) {
+class LyricsTracker(private val words: List<String>, val startIndex: Int = 0) {
     private data class Token(val spelling: String, val wordIndex: Int) {
         val comparison = comparison(spelling)
         val collapsed = repeatedLetters.replace(comparison, "$1")
@@ -42,6 +42,12 @@ class LyricsTracker(words: List<String>, startIndex: Int = 0) {
     }
     private var next = tokens.indexOfFirst { it.wordIndex >= startIndex.coerceAtLeast(0) }
         .let { if (it < 0) tokens.size else it }
+    fun independentTracker() = LyricsTracker(words, startIndex)
+
+    fun expectedVocabulary(): Set<String> =
+        printedWords.asSequence().dropWhile { it.wordIndex < (tokens.getOrNull(next)?.wordIndex ?: words.size) }
+            .take(16).map { it.spelling }.toSet()
+
     private var partial: Alignment? = null
     private var displayed = startIndex.coerceIn(0, words.size) - 1
 
@@ -55,6 +61,12 @@ class LyricsTracker(words: List<String>, startIndex: Int = 0) {
             .map(::comparison)
             .toList()
         val match = if (heard.isEmpty() && isFinal) partial else align(heard)
+        // A noisy three-word partial can coincide with another verse. Wait
+        // for a final result or more context before a large relocation.
+        if (!isFinal && match != null && abs(match.start - next) > 12 && match.count < 4) {
+            partial = null
+            return null
+        }
         if (isFinal) {
             partial = null
             if (match != null) next = match.end + 1

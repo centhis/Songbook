@@ -32,14 +32,14 @@
 
 | Вариант | Имя версии | Пакет | Код |
 | --- | --- | --- | --- |
-| release | 1.4.0 | `ru.centhis.songbook` | 21 |
-| debug | 1.4.0-dev | `ru.centhis.songbook.debug` | 21 или значение `-PsongbookTestVersion=N` |
+| release | 1.4.1 | `ru.centhis.songbook` | 23 |
+| debug | 1.4.1-dev | `ru.centhis.songbook.debug` | 23 или значение `-PsongbookTestVersion=N` |
 
 Коды пакетов независимы. Для каждого нового выпуска увеличивать код относительно всех ранее распространённых сборок этого пакета. Для обновления тестового телефона использовать код не ниже указанного в проекте и строго больше установленного. Локальный помощник делает это автоматически. При сборке вручную проверить текущий код и передать следующее значение.
 
 ```sh
 adb shell dumpsys package ru.centhis.songbook.debug | grep versionCode
-./gradlew :app:assembleDebug -PsongbookTestVersion=22
+./gradlew :app:assembleDebug -PsongbookTestVersion=24
 ```
 
 Ключ подписи для обновления должен совпадать с ключом установленной версии, в том числе для debug. Секреты и ключи хранить вне Git.

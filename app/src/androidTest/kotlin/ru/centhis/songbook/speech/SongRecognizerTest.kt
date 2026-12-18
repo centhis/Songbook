@@ -1,5 +1,7 @@
 package ru.centhis.songbook.speech
 
+import android.os.SystemClock
+import android.util.Log
 import androidx.test.platform.app.InstrumentationRegistry
 import java.io.File
 import java.nio.ByteBuffer
@@ -10,13 +12,14 @@ import org.junit.Assume.assumeNotNull
 import org.junit.Test
 import ru.centhis.songbook.reader.LyricsTracker
 
-/** Optional device test using a bundled model and synthetic PCM supplied by the test operator. */
+/** Optional device test using a bundled model and PCM supplied by the test operator. */
 class SongRecognizerTest {
     @Test fun followsRecordedSyntheticWords() {
         val arguments = InstrumentationRegistry.getArguments()
         val language = arguments.getString("songLanguage")
         val pcmPath = arguments.getString("songPcmPath")
         val lyrics = arguments.getString("songLyrics")
+            ?: arguments.getString("songLyricsPath")?.let { File(it).readText() }
         assumeNotNull(language, pcmPath, lyrics)
 
         val words = requireNotNull(lyrics).trim().split(Regex("\\s+"))
@@ -28,16 +31,23 @@ class SongRecognizerTest {
         val reported = mutableListOf<Int>()
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val directory = runBlocking { SpeechModels.prepare(context, SpeechLanguage.valueOf(requireNotNull(language))) }
+        val expected = arguments.getString("songExpectedIndex")?.toInt() ?: words.lastIndex
         withSongDecoder(directory, tracker) { decoder ->
+            val started = SystemClock.elapsedRealtime()
+            val positions = mutableListOf<String>()
             val samples = ShortArray(CHUNK_SAMPLES)
             while (input.hasRemaining()) {
                 val count = minOf(input.remaining(), samples.size)
                 input.get(samples, 0, count)
-                decoder.accept(samples, count)?.let(reported::add)
+                decoder.accept(samples, count)?.let {
+                    reported.add(it)
+                    positions.add("${input.position() / CHUNK_SAMPLES}:$it")
+                }
             }
+            Log.i("SongReplay", "processingMs=${SystemClock.elapsedRealtime() - started}, positions=$positions")
             assertTrue("No positions reported during streaming: $reported", reported.isNotEmpty())
             decoder.finish()?.let(reported::add)
         }
-        assertTrue("Recognition did not reach ${words.lastIndex}: $reported", words.lastIndex in reported)
+        assertTrue("Recognition did not reach $expected: $reported", expected in reported)
     }
 }

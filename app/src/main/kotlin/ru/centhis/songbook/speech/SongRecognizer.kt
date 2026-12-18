@@ -20,6 +20,8 @@ import org.vosk.LogLevel
 import org.vosk.Model
 import org.vosk.Recognizer
 import ru.centhis.songbook.reader.LyricsTracker
+import ru.centhis.songbook.reader.PerformancePosition
+import ru.centhis.songbook.reader.VocalSignal
 
 class SongRecognizer {
     @SuppressLint("MissingPermission") // The reader requests RECORD_AUDIO before starting a session.
@@ -43,7 +45,7 @@ class SongRecognizer {
                         .setChannelMask(AudioFormat.CHANNEL_IN_MONO)
                         .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
                         .build())
-                    .setBufferSizeInBytes(maxOf(minimum, CHUNK_SAMPLES * Short.SIZE_BYTES * 4))
+                    .setBufferSizeInBytes(maxOf(minimum, CHUNK_SAMPLES * Short.SIZE_BYTES * 10))
                     .build()
                 try {
                     if (recorder.state != AudioRecord.STATE_INITIALIZED) {
@@ -97,7 +99,7 @@ internal inline fun <T> withSongDecoder(directory: File, tracker: LyricsTracker,
     LibVosk.setLogLevel(LogLevel.WARNINGS)
     Model(directory.absolutePath).use { model ->
         val native = NativeLibrary.getInstance("vosk")
-        val grammar = if (directory.resolve("graph/HCLr.fst").isFile) {
+        val vocabulary = if (directory.resolve("graph/HCLr.fst").isFile) {
             // The C API provides a vocabulary lookup omitted by the Android Java binding.
             // Avoid handing Vosk an empty or unknown-only grammar.
             val findWord = native.getFunction("vosk_model_find_word")
@@ -107,20 +109,66 @@ internal inline fun <T> withSongDecoder(directory: File, tracker: LyricsTracker,
                     known.getOrPut(word) { findWord.invokeInt(arrayOf(model.pointer, word)) > 0 }
                 }
             }
-            if ("[unk]" in phrases && phrases.any { it != "[unk]" }) JSONArray(phrases).toString() else null
+            if ("[unk]" in phrases && phrases.any { it != "[unk]" }) phrases else null
         } else null
-        val recognizer = if (grammar == null) Recognizer(model, SAMPLE_RATE.toFloat())
-            else Recognizer(model, SAMPLE_RATE.toFloat(), grammar)
-        recognizer.use {
-            return block(SongDecoder(it, tracker, native))
+        val original = if (vocabulary == null) Recognizer(model, SAMPLE_RATE.toFloat())
+            else Recognizer(model, SAMPLE_RATE.toFloat(), JSONArray(vocabulary).toString())
+        original.use {
+            val primary = SpeechStream(original, tracker, native)
+            if (vocabulary == null) return block(SongDecoder(primary, null, tracker.startIndex))
+
+            val second = tracker.independentTracker()
+            val hints = PhraseHints(vocabulary, second)
+            Recognizer(model, SAMPLE_RATE.toFloat(), hints.grammar()).use { filtered ->
+                val secondary = SpeechStream(filtered, second, native, hints)
+                return block(SongDecoder(primary, secondary, tracker.startIndex))
+            }
         }
     }
 }
 
+/** Repeated phrases increase their weight in Vosk's language model. Keep the
+ * rest of the song available for skips and returns to earlier verses. */
+internal class PhraseHints(private val phrases: List<String>, private val tracker: LyricsTracker) {
+    private var anchor = tracker.startIndex
+
+    fun grammar(): String {
+        val expected = tracker.expectedVocabulary()
+        val nearby = phrases.filter { phrase -> ' ' in phrase && phrase.split(' ').all { it in expected } }
+        return JSONArray(phrases).apply { repeat(6) { nearby.forEach { put(it) } } }.toString()
+    }
+
+    fun afterEndpoint(index: Int): String? {
+        if (kotlin.math.abs(index - anchor) < 10) return null
+        anchor = index
+        return grammar()
+    }
+}
+
 internal class SongDecoder(
+    private val original: SpeechStream,
+    private val filtered: SpeechStream?,
+    start: Int,
+) {
+    private val position = PerformancePosition(start)
+    private val signal = VocalSignal()
+    private val buffer = ShortArray(CHUNK_SAMPLES)
+
+    fun accept(samples: ShortArray, count: Int): Int? {
+        val main = original.accept(samples, count)
+        val size = if (filtered == null) 0 else signal.process(samples, count, buffer)
+        val alternative = if (size > 0) filtered?.accept(buffer, size) else null
+        return position.update(main, alternative)
+    }
+
+    fun finish(): Int? = position.update(original.finish(), filtered?.finish())
+}
+
+internal class SpeechStream(
     private val recognizer: Recognizer,
     private val tracker: LyricsTracker,
-    native: NativeLibrary
+    native: NativeLibrary,
+    private val hints: PhraseHints? = null,
 ) {
     // Java's boolean wrapper discards the C API's -1 decoding-error return value.
     private val acceptWaveform = native.getFunction("vosk_recognizer_accept_waveform_s")
@@ -131,7 +179,10 @@ internal class SongDecoder(
         val status = acceptWaveform.invokeInt(arrayOf(recognizer.pointer, samples, count))
     ) {
         0 -> report(recognizer.partialResult, false)
-        1 -> report(recognizer.result, true)
+        1 -> report(recognizer.result, true).also {
+            // A grammar change is only safe after Vosk has finalized the utterance.
+            lastReported?.let { index -> hints?.afterEndpoint(index)?.let(recognizer::setGrammar) }
+        }
         else -> throw IOException("Speech decoding failed: $status")
     }
 

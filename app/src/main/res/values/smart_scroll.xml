@@ -1,0 +1,7 @@
+<resources>
+    <string name="smart_start">Умная прокрутка по голосу</string>
+    <string name="smart_stop">Отключить микрофон и умную прокрутку</string>
+    <string name="smart_loading">Подготовка распознавания…</string>
+    <string name="smart_permission">Для умной прокрутки разрешите доступ к микрофону.</string>
+    <string name="smart_error">Не удалось запустить распознавание. Проверьте доступ к микрофону и свободное место на устройстве.</string>
+</resources>

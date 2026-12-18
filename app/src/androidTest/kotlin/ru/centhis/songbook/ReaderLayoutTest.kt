@@ -2,6 +2,13 @@ package ru.centhis.songbook
 
 import android.content.Intent
 import android.graphics.Rect
+import android.text.Spanned
+import android.text.style.BackgroundColorSpan
+import android.widget.ScrollView
+import kotlin.math.abs
+import ru.centhis.songbook.reader.LyricHighlight
+import ru.centhis.songbook.reader.SongLayout
+import ru.centhis.songbook.reader.songLyrics
 import android.view.ViewTreeObserver
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -28,6 +35,51 @@ class ReaderLayoutTest {
 
     @After fun cleanUp() {
         if (LibraryLocation.selected(context) != null && artist.isDirectory) artist.delete()
+    }
+
+    @Test fun followsAndClearsOneWordAtViewportCenter() {
+        val directory = artist.resolve("follow")
+        directory.mkdirs()
+        val lines = List(80) { if (it % 2 == 0) "Am" else "Свет луны" }
+        directory.resolve("text.txt").writeText(lines.joinToString("\n"))
+        val activity = instrumentation.startActivitySync(
+            Intent(context, TextSongActivity::class.java)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                .putExtra("item", Item("follow", directory.path, "folder")),
+        )
+        val centered = CountDownLatch(1)
+        try {
+            instrumentation.runOnMainSync {
+                val rows = activity.findViewById<LinearLayout>(R.id.textSongLayout)
+                val scroll = activity.findViewById<ScrollView>(R.id.textScrollView)
+                val highlight = LyricHighlight(scroll, rows)
+                var started = false
+                rows.viewTreeObserver.addOnPreDrawListener(object : ViewTreeObserver.OnPreDrawListener {
+                    override fun onPreDraw(): Boolean {
+                        if (rows.childCount != lines.size) return true
+                        val lyric = rows.getChildAt(41) as TextView
+                        if (!started) {
+                            started = true
+                            highlight.bind(SongLayout.rows(lines, 80, 0))
+                            highlight.show(songLyrics(lines)[41])
+                        } else if (abs(lyric.top + lyric.height / 2 - scroll.scrollY - scroll.height / 2) <= 1) {
+                            rows.viewTreeObserver.removeOnPreDrawListener(this)
+                            val text = lyric.text as? Spanned ?: return true
+                            val span = text.getSpans(0, text.length, BackgroundColorSpan::class.java).singleOrNull()
+                                ?: return true
+                            val marked = text.subSequence(text.getSpanStart(span), text.getSpanEnd(span))
+                            highlight.clear()
+                            if (marked.toString() == "луны" && lyric.text == "Свет луны") centered.countDown()
+                        }
+                        return true
+                    }
+                })
+                rows.invalidate()
+            }
+            assertTrue("Expected a centered and highlighted lyric", centered.await(8, TimeUnit.SECONDS))
+        } finally {
+            instrumentation.runOnMainSync { activity.finish() }
+        }
     }
 
     @Test fun lyricsHaveVisibleBoundsAfterFirstLayout() {

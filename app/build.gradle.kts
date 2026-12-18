@@ -1,8 +1,70 @@
+import java.io.OutputStream
+import java.net.URI
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
+import java.security.DigestInputStream
+import java.security.MessageDigest
+import java.util.HexFormat
+
 plugins {
     id("com.android.application")
 }
 
+abstract class PrepareSpeechModels : DefaultTask() {
+    @get:OutputDirectory abstract val assets: DirectoryProperty
+    @get:Internal abstract val cache: DirectoryProperty
+    @get:Internal abstract val offline: Property<Boolean>
+    @get:Input abstract val hashes: MapProperty<String, String>
+
+    private fun File.sha256(): String {
+        val digest = MessageDigest.getInstance("SHA-256")
+        DigestInputStream(inputStream(), digest).use { it.copyTo(OutputStream.nullOutputStream()) }
+        return HexFormat.of().formatHex(digest.digest())
+    }
+
+    @TaskAction fun prepare() {
+        val destination = assets.get().asFile.resolve("speech-models")
+        destination.deleteRecursively()
+        destination.mkdirs()
+        val directory = cache.get().asFile.apply { mkdirs() }
+        for ((model, hash) in hashes.get()) {
+            val name = "vosk-model-small-$model.zip"
+            val archive = directory.resolve(name)
+            if (!archive.isFile || archive.sha256() != hash) {
+                check(!offline.get()) { "Missing or invalid $archive. Run Gradle once without --offline." }
+                val temporary = File.createTempFile(name, ".part", directory)
+                try {
+                    logger.lifecycle("Downloading $name")
+                    val connection = URI("https://alphacephei.com/vosk/models/$name").toURL().openConnection()
+                    connection.connectTimeout = 60_000
+                    connection.readTimeout = 90_000
+                    connection.getInputStream().use { source ->
+                        temporary.outputStream().use { source.copyTo(it) }
+                    }
+                    check(temporary.sha256() == hash) { "Invalid SHA-256 for $name" }
+                    Files.move(temporary.toPath(), archive.toPath(), StandardCopyOption.REPLACE_EXISTING)
+                } finally {
+                    temporary.delete()
+                }
+            }
+            archive.copyTo(destination.resolve(name))
+        }
+    }
+}
+
+val prepareSpeechModels = tasks.register<PrepareSpeechModels>("prepareSpeechModels") {
+    assets.set(layout.buildDirectory.dir("generated/voskAssets"))
+    cache.set(gradle.gradleUserHomeDir.resolve("caches/songbook-vosk"))
+    offline.set(gradle.startParameter.isOffline)
+    hashes.set(mapOf(
+        "ru-0.22" to "961d5ff98a17f4aa6de69864d0aa71fa5bac682301d2b5d17a3f24c5c99a46d4",
+        "en-us-0.15" to "30f26242c4eb449f948e42cb302dd7a686cb29a3423a8367f99ff41780942498",
+        "fr-0.22" to "cabf6180e177eb9b3a9a9d43a437bd5e549f3a7d09525e5d69a3fed787be12ad",
+    ))
+}
+
 android {
+    androidResources.noCompress += "zip"
     namespace = "ru.centhis.songbook"
     compileSdk = 37
 
@@ -35,6 +97,9 @@ android {
 }
 
 androidComponents {
+    onVariants { variant ->
+        variant.sources.assets?.addGeneratedSourceDirectory(prepareSpeechModels, PrepareSpeechModels::assets)
+    }
     onVariants(selector().withBuildType("debug")) { variant ->
         providers.gradleProperty("songbookTestVersion").orNull?.toInt()?.let { code ->
             require(code in 1..2_100_000_000) { "Invalid songbookTestVersion" }
@@ -56,6 +121,7 @@ dependencies {
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.11.1")
     implementation("androidx.lifecycle:lifecycle-viewmodel-ktx:2.11.1")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0")
+    implementation("com.alphacephei:vosk-android:0.3.75")
 
     implementation("com.dropbox.core:dropbox-android-sdk:8.0.2")
     implementation("com.google.android.gms:play-services-auth:22.0.0")

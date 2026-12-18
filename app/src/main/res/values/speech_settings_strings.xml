@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="speech_settings_title">Умная прокрутка</string>
+    <string name="speech_settings_help">Русская, английская и французская модели встроены в приложение и распаковываются при первом использовании. Распознавание работает без интернета.</string>
+    <string name="speech_language_title">Язык распознавания</string>
+    <string name="speech_language_auto">Автоматически (по тексту песни)</string>
+</resources>

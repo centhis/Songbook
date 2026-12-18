@@ -11,7 +11,9 @@ object SongLayout {
         val result = mutableListOf<SongRow>()
 
         fun appendRow(line: String, sourceLine: Int, startColumn: Int) {
-            val isChord = !ChordNotation.isTabLine(line) && ChordNotation.isChordLine(line)
+            val source = lines[sourceLine]
+            val isChord = !ChordNotation.isTabLine(source) && ChordNotation.isChordLine(source) &&
+                ChordNotation.isChordLine(line)
             val text = if (isChord) ChordNotation.transposeLine(line, semitones) else line
             result += SongRow(text, isChord, sourceLine, startColumn)
         }

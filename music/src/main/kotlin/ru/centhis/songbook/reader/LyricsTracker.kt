@@ -1,0 +1,268 @@
+package ru.centhis.songbook.reader
+
+import java.text.Normalizer
+import java.util.Locale
+import kotlin.math.abs
+
+private val lyricWordPattern = Regex(
+    """[\p{L}\p{N}][\p{L}\p{M}\p{N}]*(?:['’ʼ‐‑-][\p{L}\p{N}][\p{L}\p{M}\p{N}]*)*"""
+)
+private val wordSeparators = Regex("['’ʼ‐‑-]")
+private val combiningMarks = Regex("\\p{M}+")
+private val repeatedLetters = Regex("(.)\\1+")
+
+/** UTF-16 coordinates in the original lyric, including internal apostrophes and hyphens. */
+fun lyricWords(text: String): List<IntRange> =
+    lyricWordPattern.findAll(text).map { it.range }.toList()
+
+/**
+ * Aligns cumulative speech-recognition hypotheses to the printed lyrics. A final
+ * hypothesis commits the new position; partial hypotheses share the same anchor.
+ */
+class LyricsTracker(words: List<String>, startIndex: Int = 0) {
+    private data class Token(val spelling: String, val wordIndex: Int) {
+        val comparison = comparison(spelling)
+        val collapsed = repeatedLetters.replace(comparison, "$1")
+    }
+
+    private data class Alignment(
+        val start: Int,
+        val end: Int,
+        val count: Int,
+        val exactCount: Int,
+        val longestExactRun: Int,
+        val score: Int
+    )
+
+    private val printedWords = words.flatMapIndexed { index, word ->
+        lyricWordPattern.findAll(word).map { token(it.value, index) }.toList()
+    }
+    private val tokens = printedWords.flatMap { word ->
+        word.spelling.split(wordSeparators).map { token(it, word.wordIndex) }
+    }
+    private var next = tokens.indexOfFirst { it.wordIndex >= startIndex.coerceAtLeast(0) }
+        .let { if (it < 0) tokens.size else it }
+    private var partial: Alignment? = null
+    private var displayed = startIndex.coerceIn(0, words.size) - 1
+
+    /**
+     * Returns the last matching original word index, or null when there is
+     * insufficient evidence. Each call contains the entire current utterance.
+     */
+    fun accept(text: String, isFinal: Boolean): Int? {
+        val heard = lyricWordPattern.findAll(text.replace("[unk]", " "))
+            .flatMap { word -> word.value.lowercase(Locale.ROOT).split(wordSeparators).asSequence() }
+            .map(::comparison)
+            .toList()
+        val match = if (heard.isEmpty() && isFinal) partial else align(heard)
+        if (isFinal) {
+            partial = null
+            if (match != null) next = match.end + 1
+        } else {
+            partial = match
+        }
+        if (match == null) return null
+        val wordIndex = tokens[match.end].wordIndex
+        // Partial revisions can shorten a hypothesis. Keep its highlight until
+        // more evidence arrives, but allow a strong match to relocate the song.
+        if (wordIndex < displayed && !isFinal && match.end >= next) return null
+        displayed = wordIndex
+        return wordIndex
+    }
+
+    /**
+     * Includes vocabulary and phrases across the song for resynchronization.
+     * Additional overlapping phrases near the current position bias recognition
+     * toward the expected verse or refrain.
+     */
+    fun grammar(): List<String> {
+        val phrases = linkedSetOf("[unk]")
+        for (word in printedWords) phrases += word.spelling
+        for (token in tokens) phrases += token.spelling
+        for (start in tokens.indices) {
+            for (length in 2..3) {
+                if (start + length <= tokens.size) {
+                    phrases += tokens.subList(start, start + length).joinToString(" ") { it.spelling }
+                }
+            }
+        }
+        val windowStart = (next - 6).coerceAtLeast(0)
+        val windowEnd = (next + 60).coerceAtMost(tokens.size)
+        for (start in windowStart until windowEnd) {
+            for (length in 4..6) {
+                if (start + length <= tokens.size) {
+                    phrases += tokens.subList(start, start + length).joinToString(" ") { it.spelling }
+                }
+            }
+        }
+        // Preserve contractions in phrase candidates for models with a dictionary
+        // containing whole forms such as "don't" and "l'amour".
+        for (start in printedWords.indices) {
+            for (length in 2..3) {
+                if (start + length <= printedWords.size) {
+                    phrases += printedWords.subList(start, start + length).joinToString(" ") { it.spelling }
+                }
+            }
+        }
+        return phrases.toList()
+    }
+
+    private fun align(heard: List<String>): Alignment? {
+        if (heard.isEmpty() || tokens.isEmpty()) return null
+        val strengths = Array(heard.size) { heardIndex ->
+            val word = heard[heardIndex]
+            val collapsed = repeatedLetters.replace(word, "$1")
+            IntArray(tokens.size) { lyricIndex -> strength(word, collapsed, tokens[lyricIndex]) }
+        }
+        var best: Alignment? = null
+        for (heardStart in heard.indices) {
+            for (start in tokens.indices) {
+                val first = strengths[heardStart][start]
+                if (first == 0) continue
+                val candidate = extend(heard, strengths, heardStart, start, first)
+                if (eligible(candidate) && better(candidate, best)) best = candidate
+            }
+        }
+        return best
+    }
+
+    private fun extend(
+        heard: List<String>,
+        strengths: Array<IntArray>,
+        heardStart: Int,
+        start: Int,
+        first: Int
+    ): Alignment {
+        var end = start
+        var count = 1
+        var exactCount = if (first == EXACT) 1 else 0
+        var exactRun = exactCount
+        var longestExactRun = exactRun
+        var noise = 0
+        var score = first
+        for (heardIndex in heardStart + 1 until heard.size) {
+            if (end == tokens.lastIndex) break
+            val expected = end + 1
+            val available = strengths[heardIndex]
+            if (available[expected] == 0 && heard[heardIndex] == tokens[end].comparison) {
+                // The singer can repeat a word without advancing the printed lyrics.
+                continue
+            }
+            var selected = -1
+            var selectedScore = 0
+            for (index in expected..(expected + MAX_SKIPPED_WORDS).coerceAtMost(tokens.lastIndex)) {
+                val weight = available[index]
+                val value = weight - 2 * (index - expected)
+                if (weight > 0 && value > selectedScore) {
+                    selected = index
+                    selectedScore = value
+                }
+            }
+            if (selected < 0) {
+                noise++
+                continue
+            }
+            count++
+            score += selectedScore - noise.coerceAtMost(2)
+            if (available[selected] == EXACT) {
+                exactCount++
+                exactRun = if (selected == expected && noise == 0) exactRun + 1 else 1
+                longestExactRun = maxOf(longestExactRun, exactRun)
+            } else {
+                exactRun = 0
+            }
+            noise = 0
+            end = selected
+        }
+        return Alignment(start, end, count, exactCount, longestExactRun, score)
+    }
+
+    private fun eligible(candidate: Alignment): Boolean {
+        val distance = candidate.start - next
+        val strong = candidate.longestExactRun >= 3 ||
+            (candidate.count >= 4 && candidate.exactCount >= 3)
+        if (candidate.end < next) {
+            // Several matching words distinguish a repeated passage from the
+            // singer briefly repeating the last word of the previous utterance.
+            return strong
+        }
+        return when {
+            distance < -6 || distance > 12 -> strong
+            distance > 3 -> candidate.count >= 2 && candidate.exactCount >= 1
+            candidate.count > 1 -> true
+            candidate.start <= next -> true
+            else -> candidate.exactCount == 1 && tokens[candidate.start].comparison.length >= 3
+        }
+    }
+
+    private fun better(candidate: Alignment, best: Alignment?): Boolean {
+        if (best == null) return true
+        val score = candidate.score - distancePenalty(candidate)
+        val bestScore = best.score - distancePenalty(best)
+        return when {
+            score != bestScore -> score > bestScore
+            candidate.exactCount != best.exactCount -> candidate.exactCount > best.exactCount
+            abs(candidate.start - next) != abs(best.start - next) ->
+                abs(candidate.start - next) < abs(best.start - next)
+            else -> candidate.start > best.start
+        }
+    }
+
+    private fun distancePenalty(candidate: Alignment): Int {
+        val distance = abs(candidate.start - next)
+        val penalty = when {
+            distance <= 3 -> distance
+            distance <= 12 -> 4
+            else -> 7
+        }
+        return penalty + if (candidate.end < next) 3 else 0
+    }
+
+    private companion object {
+        const val EXACT = 5
+        const val MAX_SKIPPED_WORDS = 2
+
+        private fun token(value: String, index: Int): Token {
+            val spelling = value.lowercase(Locale.ROOT).replace('’', '\'').replace('ʼ', '\'')
+            return Token(spelling, index)
+        }
+
+        private fun comparison(value: String): String =
+            combiningMarks.replace(
+                Normalizer.normalize(value, Normalizer.Form.NFD)
+                    .replace("и\u0306", "й"),
+                ""
+            ).replace("œ", "oe")
+
+        private fun strength(heard: String, collapsed: String, token: Token): Int {
+            val expected = token.comparison
+            if (heard == expected) return EXACT
+            if (heard.isNotEmpty() && expected.isNotEmpty() &&
+                heard.length != expected.length && collapsed == token.collapsed
+            ) return 4
+            if (minOf(heard.length, expected.length) < 5 || abs(heard.length - expected.length) > 1) {
+                return 0
+            }
+            return if (oneEditApart(heard, expected)) 3 else 0
+        }
+
+        private fun oneEditApart(first: String, second: String): Boolean {
+            val shorter = if (first.length <= second.length) first else second
+            val longer = if (first.length <= second.length) second else first
+            var shortIndex = 0
+            var longIndex = 0
+            var edits = 0
+            while (shortIndex < shorter.length && longIndex < longer.length) {
+                if (shorter[shortIndex] == longer[longIndex]) {
+                    shortIndex++
+                    longIndex++
+                } else {
+                    if (++edits > 1) return false
+                    if (shorter.length == longer.length) shortIndex++
+                    longIndex++
+                }
+            }
+            return edits + longer.length - longIndex <= 1
+        }
+    }
+}

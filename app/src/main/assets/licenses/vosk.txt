@@ -1,0 +1,10 @@
+Vosk Android 0.3.75 and the following unmodified speech models from Alpha Cephei
+are distributed under the Apache License, Version 2.0 (Apache-2.0.txt).
+
+https://github.com/alphacep/vosk-api
+https://alphacephei.com/vosk/models
+vosk-model-small-ru-0.22
+vosk-model-small-en-us-0.15
+vosk-model-small-fr-0.22
+
+The original model archives include their respective README files.

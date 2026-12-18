@@ -12,8 +12,12 @@ internal object ChordNotation {
 
     fun words(line: String): List<String> = controls.replace(line, "").trim { it <= ' ' }.split(spaces)
 
-    fun isChordLine(line: String): Boolean =
-        chordTokens.findAll(controls.replace(line, "").trim { it <= ' ' }).count() == words(line).size
+    // A capital initial alone does not make “Bonjour” or “Hello” a chord.
+    fun isChordLine(line: String): Boolean {
+        val clean = controls.replace(line, "").trim()
+        return chordTokens.findAll(clean).count() == words(clean).size &&
+            chordTokens.replace(clean, "").none { it.isLetter() }
+    }
 
     fun isTabLine(line: String): Boolean = tablature.containsMatchIn(line)
 

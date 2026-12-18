@@ -7,7 +7,12 @@ import android.widget.TextView
 import androidx.core.view.doOnLayout
 import ru.centhis.songbook.R
 
-internal fun LinearLayout.renderSongText(lines: List<String>, fontSize: Int, semitones: Int) {
+internal fun LinearLayout.renderSongText(
+    lines: List<String>,
+    fontSize: Int,
+    semitones: Int,
+    onRendered: (List<SongRow>) -> Unit,
+) {
     // Do not replace children while LinearLayout is laying them out.
     doOnLayout {
         post {
@@ -33,6 +38,7 @@ internal fun LinearLayout.renderSongText(lines: List<String>, fontSize: Int, sem
                     }
                 })
             }
+            onRendered(rows)
         }
     }
 }

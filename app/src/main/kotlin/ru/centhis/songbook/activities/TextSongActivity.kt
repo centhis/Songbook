@@ -29,6 +29,7 @@ import ru.centhis.songbook.data.SongLibrary
 import ru.centhis.songbook.data.SongPreferences
 import ru.centhis.songbook.databinding.ActivityTextSongBinding
 import ru.centhis.songbook.parsing.downloadChord
+import ru.centhis.songbook.reader.SmartScroll
 import ru.centhis.songbook.reader.SongAutoScroll
 import ru.centhis.songbook.reader.SongPlayback
 import ru.centhis.songbook.reader.renderSongText
@@ -41,6 +42,7 @@ class TextSongActivity : AppCompatActivity() {
     private lateinit var songPreferences: SongPreferences
     private lateinit var playback: SongPlayback
     private lateinit var autoScroll: SongAutoScroll
+    private lateinit var smartScroll: SmartScroll
     private var hasUkulele = false
     private var ukulele = false
     private var fontSize = SettingsContract.FS_SONG_MIN
@@ -69,9 +71,11 @@ class TextSongActivity : AppCompatActivity() {
 
         setAudioEnabled(false)
         autoScroll = SongAutoScroll(binding.textScrollView, lifecycleScope)
+        smartScroll = SmartScroll(this, binding, autoScroll)
         binding.playBtn.setOnClickListener { playback.toggle() }
         binding.scrollBtn.setOnClickListener {
             if (!::songPreferences.isInitialized) return@setOnClickListener
+            smartScroll.stop()
             val speed = songPreferences.getInt(SettingsContract.SCROLL_SONG, 0)
             val countdown = songPreferences.getInt(SettingsContract.SCROLL_COUNTDOWN, 0).takeUnless { it == 0 }
                 ?: preferences.getInt(SettingsContract.SCROLL_COUNTDOWN, SettingsContract.DEFAULT_SCROLL_COUNTDOWN)
@@ -109,6 +113,11 @@ class TextSongActivity : AppCompatActivity() {
                 finish()
             }
         }
+    }
+
+    override fun onPause() {
+        if (::smartScroll.isInitialized) smartScroll.stop()
+        super.onPause()
     }
 
     override fun onStop() {
@@ -210,7 +219,9 @@ class TextSongActivity : AppCompatActivity() {
 
     private fun renderText() {
         val currentSong = song ?: return
-        binding.textSongLayout.renderSongText(currentSong.lines, fontSize, semitones)
+        binding.textSongLayout.renderSongText(currentSong.lines, fontSize, semitones) { rows ->
+            smartScroll.bind(currentSong.lines, rows)
+        }
     }
 
     private fun renderDiagrams() {

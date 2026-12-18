@@ -97,6 +97,18 @@
             </LinearLayout>
 
             <ImageButton
+                android:id="@+id/smartScrollBtn"
+                style="@style/ReaderImageButton"
+                android:layout_marginEnd="@dimen/reader_control_gap"
+                android:layout_weight="1"
+                android:background="@drawable/sb_stepper"
+                android:contentDescription="@string/smart_start"
+                android:enabled="false"
+                android:tooltipText="@string/smart_start"
+                app:srcCompat="@drawable/reader_microphone"
+                app:tint="@color/reader_control_tint" />
+
+            <ImageButton
                 android:id="@+id/scrollBtn"
                 style="@style/ReaderImageButton"
                 android:layout_weight="1"

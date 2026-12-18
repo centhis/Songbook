@@ -38,6 +38,7 @@ import ru.centhis.songbook.data.SettingsContract
 import ru.centhis.songbook.databinding.ActivitySettingsBinding
 import ru.centhis.songbook.drive.DriveAccount
 import ru.centhis.songbook.dropbox.DropboxActivity
+import ru.centhis.songbook.speech.SpeechLanguage
 import ru.centhis.songbook.sync.Choice
 import ru.centhis.songbook.sync.SyncProgress
 import ru.centhis.songbook.sync.SyncStage
@@ -104,6 +105,7 @@ class SettingsActivity : DropboxActivity() {
             renderSync(sync.state.value)
         }
         bindTheme()
+        bindSpeechSettings()
         bindSongFontSize()
         bindScrollCountdown()
 
@@ -387,6 +389,23 @@ class SettingsActivity : DropboxActivity() {
             }
             prefs.edit().putInt(SettingsContract.THEME_MODE, selected).apply()
             AppCompatDelegate.setDefaultNightMode(selected)
+        }
+    }
+
+    private fun bindSpeechSettings() = with(binding.speechSettings) {
+        val languages: List<SpeechLanguage?> = listOf(null) + SpeechLanguage.entries
+        val labels = languages.map { it?.label ?: getString(R.string.speech_language_auto) }
+        speechLanguage.text = labels[languages.indexOf(SpeechLanguage.selected(this@SettingsActivity))]
+        speechLanguage.setOnClickListener {
+            MaterialAlertDialogBuilder(this@SettingsActivity)
+                .setTitle(R.string.speech_language_title)
+                .setSingleChoiceItems(labels.toTypedArray(), languages.indexOf(SpeechLanguage.selected(this@SettingsActivity))) { dialog, index ->
+                    SpeechLanguage.select(this@SettingsActivity, languages[index])
+                    speechLanguage.text = labels[index]
+                    dialog.dismiss()
+                }
+                .setNegativeButton(android.R.string.cancel, null)
+                .show()
         }
     }
 

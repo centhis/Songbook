@@ -2,4 +2,10 @@
     <string name="app_name">Songbook Diagnostic</string>
     <string name="smart_start">Умная прокрутка с записью звука</string>
     <string name="smart_loading">Подготовка записи и распознавания…</string>
+    <string name="diagnostic_voice">Вокал: %1$s  |  Уверенность: %2$s</string>
+    <string name="diagnostic_motion">Состояние: %1$s</string>
+    <string name="diagnostic_vosk">Vosk %1$d: %2$s</string>
+    <string name="diagnostic_phrase">Принято: %1$s</string>
+    <string name="diagnostic_position">Позиция: %1$s   |   Прогноз: %2$s</string>
+    <string name="diagnostic_speed">Скорость: %1$d пикс/с</string>
 </resources>

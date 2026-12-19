@@ -6,7 +6,9 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import ru.centhis.songbook.reader.ScrollMetrics
 import ru.centhis.songbook.speech.CHUNK_SAMPLES
-import ru.centhis.songbook.speech.VoiceEvidence
+import ru.centhis.songbook.reader.LyricLanguage
+import ru.centhis.songbook.reader.LyricTempo
+import ru.centhis.songbook.reader.PerformanceScore
 
 class CaptureTest {
     @Test fun audioAndMetricsShareChunkNumbersAndCloseTogether() {
@@ -14,10 +16,10 @@ class CaptureTest {
         try {
             val data = ShortArray(CHUNK_SAMPLES) { 0x1234 }
             Capture(folder).use { capture ->
+                val tempo = LyricTempo(PerformanceScore(listOf("song"), LyricLanguage.EN), 0)
                 repeat(12) { i ->
                     capture.append(data, ScrollMetrics(
-                        i * 100L, VoiceEvidence.CONFIRMED, false, null, null, null, 0,
-                        1000, 20.0, 0..39, null, 0.0, true, false,
+                        tempo.step(i * 100L, null, emptyList()), 0, 1000, 0.0,
                     ))
                 }
                 assertTrue(!folder.resolve("complete").exists())

@@ -1,4 +1,5 @@
 import java.io.OutputStream
+import java.io.RandomAccessFile
 import java.net.URI
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
@@ -50,7 +51,17 @@ abstract class PrepareSpeechModels : DefaultTask() {
                     temporary.delete()
                 }
             }
-            archive.copyTo(destination.resolve(name))
+            val asset = archive.copyTo(destination.resolve(name))
+            if (model == "yamnet") {
+                // In the SHA-pinned graph, expose the 1024 pooled int8 features
+                // (layer28/reduce_mean) instead of the final AudioSet scores.
+                RandomAccessFile(asset, "rw").use { graph ->
+                    graph.seek(3_839_120)
+                    check(graph.readUnsignedByte() == 120)
+                    graph.seek(3_839_120)
+                    graph.writeByte(115)
+                }
+            }
         }
     }
 }
@@ -144,4 +155,9 @@ dependencies {
     testImplementation("junit:junit:4.13.2")
     androidTestImplementation("androidx.test.ext:junit:1.3.0")
     androidTestImplementation("androidx.test:runner:1.7.0")
+}
+
+// Optional historical benchmark, generated from the pinned commit outside application sources.
+if (providers.gradleProperty("compare32").isPresent) {
+    android.sourceSets["androidTest"].kotlin.srcDir(layout.buildDirectory.dir("comparison32").get().asFile)
 }

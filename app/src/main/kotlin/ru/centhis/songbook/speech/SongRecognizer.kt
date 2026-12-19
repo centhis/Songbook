@@ -21,87 +21,71 @@ import org.vosk.LogLevel
 import org.vosk.Model
 import org.vosk.Recognizer
 import ru.centhis.songbook.reader.BassCut
-import ru.centhis.songbook.reader.LyricsTracker
-import ru.centhis.songbook.reader.PerformancePosition
+import ru.centhis.songbook.reader.Hypothesis
+import ru.centhis.songbook.reader.LyricTempo
+import ru.centhis.songbook.reader.Motion
+import ru.centhis.songbook.reader.PerformanceFrame
+import ru.centhis.songbook.reader.ScrollConfig as C
+import ru.centhis.songbook.reader.SongVocabulary
+import ru.centhis.songbook.reader.Sound
 import ru.centhis.songbook.reader.VocalSignal
 
 internal class SongRecognizer(private val assets: AssetManager) {
-    @SuppressLint("MissingPermission") // The reader requests RECORD_AUDIO before starting a session.
+    @SuppressLint("MissingPermission")
     suspend fun listen(
         directory: File,
-        tracker: LyricsTracker,
-        visible: () -> IntRange,
-        expectedWord: () -> Double?,
+        tempo: LyricTempo,
         onReady: () -> Unit,
-        onSamples: (suspend (ShortArray, VoiceEvidence, Boolean, Int?) -> Unit)? = null,
-        onVoice: (confirmed: Boolean) -> Unit,
-        onWord: (Int) -> Unit
+        onSamples: suspend (ShortArray, Analysis) -> Unit,
     ): Unit = microphone.withLock {
         withContext(Dispatchers.IO) {
-            VoiceDetector(assets).use { voice ->
-                withSongDecoder(directory, tracker) { decoder ->
+            withAnalyzer(assets, directory, tempo) { analyzer ->
+                ensureActive()
+                val minimum = AudioRecord.getMinBufferSize(
+                    SAMPLE_RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT
+                )
+                if (minimum <= 0) throw IOException("Unsupported microphone format: $minimum")
+                val recorder = AudioRecord.Builder()
+                    .setAudioSource(MediaRecorder.AudioSource.VOICE_RECOGNITION)
+                    .setAudioFormat(AudioFormat.Builder()
+                        .setSampleRate(SAMPLE_RATE)
+                        .setChannelMask(AudioFormat.CHANNEL_IN_MONO)
+                        .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+                        .build())
+                    .setBufferSizeInBytes(maxOf(minimum, CHUNK_SAMPLES * Short.SIZE_BYTES * C.micBufferBlocks))
+                    .build()
+                try {
+                    if (recorder.state != AudioRecord.STATE_INITIALIZED) {
+                        throw IOException("Microphone initialization failed")
+                    }
                     ensureActive()
-                    val minimum = AudioRecord.getMinBufferSize(
-                        SAMPLE_RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT
-                    )
-                    if (minimum <= 0) throw IOException("Unsupported microphone format: $minimum")
-                    val recorder = AudioRecord.Builder()
-                        .setAudioSource(MediaRecorder.AudioSource.VOICE_RECOGNITION)
-                        .setAudioFormat(AudioFormat.Builder()
-                            .setSampleRate(SAMPLE_RATE)
-                            .setChannelMask(AudioFormat.CHANNEL_IN_MONO)
-                            .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
-                            .build())
-                        .setBufferSizeInBytes(maxOf(minimum, CHUNK_SAMPLES * Short.SIZE_BYTES * 10))
-                        .build()
-                    try {
-                        if (recorder.state != AudioRecord.STATE_INITIALIZED) {
-                            throw IOException("Microphone initialization failed")
-                        }
+                    recorder.startRecording()
+                    if (recorder.recordingState != AudioRecord.RECORDSTATE_RECORDING) {
+                        throw IOException("Microphone start failed")
+                    }
+                    withContext(Dispatchers.Main.immediate) { onReady() }
+                    val samples = ShortArray(CHUNK_SAMPLES)
+                    var received = 0
+                    while (true) {
                         ensureActive()
-                        recorder.startRecording()
-                        if (recorder.recordingState != AudioRecord.RECORDSTATE_RECORDING) {
-                            throw IOException("Microphone start failed")
+                        // Polling a nonblocking read lets cancellation release the microphone promptly.
+                        val count = recorder.read(
+                            samples, received, samples.size - received, AudioRecord.READ_NON_BLOCKING
+                        )
+                        if (count < 0) throw IOException("Microphone read failed: $count")
+                        received += count
+                        if (received == samples.size) {
+                            onSamples(samples, analyzer.process(samples))
+                            received = 0
+                        } else {
+                            delay(C.micPollMs)
                         }
-                        withContext(Dispatchers.Main.immediate) { onReady() }
-                        val samples = ShortArray(CHUNK_SAMPLES)
-                        var received = 0
-                        var speechChunksLeft = 0
-                        while (true) {
-                            ensureActive()
-                            // Polling a nonblocking read lets cancellation release the microphone promptly.
-                            val count = recorder.read(
-                                samples, received, samples.size - received, AudioRecord.READ_NON_BLOCKING
-                            )
-                            if (count < 0) throw IOException("Microphone read failed: $count")
-                            received += count
-                            if (received == samples.size) {
-                                decoder.updateWindow(visible())
-                                val index = decoder.accept(samples, received, expectedWord())
-                                if (decoder.heardWords) speechChunksLeft = 2 * SAMPLE_RATE / CHUNK_SAMPLES
-                                else if (speechChunksLeft > 0) speechChunksLeft--
-                                val evidence = voice.accept(samples)
-                                // Low scores in a quiet room can look like masked vocals.
-                                // Require music or a recent non-empty Vosk hypothesis.
-                                val confirmed = evidence == VoiceEvidence.CONFIRMED
-                                val supported = evidence == VoiceEvidence.ACCOMPANIED ||
-                                    evidence == VoiceEvidence.WEAK && speechChunksLeft > 0
-                                if (confirmed || supported) {
-                                    withContext(Dispatchers.Main.immediate) { onVoice(confirmed) }
-                                }
-                                if (index != null) withContext(Dispatchers.Main.immediate) { onWord(index) }
-                                onSamples?.invoke(samples, evidence, supported, index)
-                                received = 0
-                            } else {
-                                delay(20)
-                            }
-                        }
+                    }
+                } finally {
+                    try {
+                        if (recorder.recordingState == AudioRecord.RECORDSTATE_RECORDING) recorder.stop()
                     } finally {
-                        try {
-                            if (recorder.recordingState == AudioRecord.RECORDSTATE_RECORDING) recorder.stop()
-                        } finally {
-                            recorder.release()
-                        }
+                        recorder.release()
                     }
                 }
             }
@@ -109,42 +93,44 @@ internal class SongRecognizer(private val assets: AssetManager) {
     }
 
     private companion object {
-        // A restarted reader session waits for the cancelled session to release its microphone.
         val microphone = Mutex()
     }
 }
 
-internal const val SAMPLE_RATE = 16_000
-internal const val CHUNK_SAMPLES = SAMPLE_RATE / 10
+internal const val SAMPLE_RATE = C.sampleRate
+internal const val CHUNK_SAMPLES = SAMPLE_RATE * C.blockMs.toInt() / 1000
 
-internal inline fun <T> withSongDecoder(directory: File, tracker: LyricsTracker, block: (SongDecoder) -> T): T {
+internal data class Analysis(val frame: PerformanceFrame, val raw: List<Hypothesis?>)
+
+internal inline fun <T> withAnalyzer(
+    assets: AssetManager, directory: File, tempo: LyricTempo, block: (SongAnalyzer) -> T,
+): T {
     LibVosk.setLogLevel(LogLevel.WARNINGS)
-    Model(directory.absolutePath).use { model ->
-        val native = NativeLibrary.getInstance("vosk")
-        val grammar = if (directory.resolve("graph/HCLr.fst").isFile) SongGrammar(model, native) else null
-        val initial = grammar?.build(tracker)
-        val recognizer = { if (initial == null) Recognizer(model, SAMPLE_RATE.toFloat())
-            else Recognizer(model, SAMPLE_RATE.toFloat(), initial) }
-        recognizer().use { original ->
-            val primary = SpeechStream(original, tracker, native)
-            if (grammar == null) return block(SongDecoder(primary, null, null, null))
-            recognizer().use { filtered ->
-                val secondary = SpeechStream(filtered, tracker.independentTracker(), native)
-                recognizer().use { highPass ->
-                    val treble = SpeechStream(highPass, tracker.independentTracker(), native)
-                    return block(SongDecoder(primary, secondary, treble, grammar))
+    VoiceDetector(assets).use { voice ->
+        Model(directory.absolutePath).use { model ->
+            val native = NativeLibrary.getInstance("vosk")
+            val grammar = SongGrammar(model, native, tempo.score.words)
+            val initial = grammar.build(tempo.window)
+            val open = { if (initial == null) Recognizer(model, SAMPLE_RATE.toFloat())
+                else Recognizer(model, SAMPLE_RATE.toFloat(), initial) }
+            open().use { original ->
+                open().use { filtered ->
+                    open().use { treble ->
+                        val streams = listOf(original, filtered, treble).map { SpeechStream(it, native) }
+                        return block(SongAnalyzer(voice, tempo, streams, grammar))
+                    }
                 }
             }
         }
     }
 }
 
-internal class SongGrammar(private val model: Model, native: NativeLibrary) {
+internal class SongGrammar(private val model: Model, native: NativeLibrary, private val words: List<String>) {
     private val findWord = native.getFunction("vosk_model_find_word")
     private val known = mutableMapOf<String, Boolean>()
 
-    fun build(tracker: LyricsTracker): String? {
-        val phrases = tracker.grammar().filter { phrase ->
+    fun build(window: IntRange): String? {
+        val phrases = SongVocabulary(words, window).grammar().filter { phrase ->
             phrase.isNotBlank() && phrase.split(' ').all { word ->
                 known.getOrPut(word) { findWord.invokeInt(arrayOf(model.pointer, word)) > 0 }
             }
@@ -153,108 +139,82 @@ internal class SongGrammar(private val model: Model, native: NativeLibrary) {
     }
 }
 
-internal class SongDecoder(
-    private val original: SpeechStream,
-    private val filtered: SpeechStream?,
-    private val highPass: SpeechStream?,
-    private val grammar: SongGrammar?,
+/** Single sample-clock path for both the microphone and instrumented PCM playback. */
+internal class SongAnalyzer(
+    private val detector: VoiceDetector,
+    private val tempo: LyricTempo,
+    private val streams: List<SpeechStream>,
+    private val grammar: SongGrammar,
 ) {
-    private var position = PerformancePosition(original.tracker.startIndex)
-
-    fun updateWindow(visible: IntRange) {
-        if (visible == original.tracker.window) return
-        val tracker = original.tracker.inWindow(visible, position.cursor)
-        if (position.cursor !in visible) position = PerformancePosition(tracker.startIndex)
-        val vocabulary = grammar?.build(tracker)
-        // Change the matching range immediately. Stagger decoder boundaries so
-        // at least one channel can still finish a word crossing the screen edge.
-        original.update(tracker, vocabulary, 0)
-        filtered?.update(tracker.independentTracker(), vocabulary, 6)
-        highPass?.update(tracker.independentTracker(), vocabulary, 12)
-    }
-
-    val heardWords: Boolean
-        get() = original.heardWords || filtered?.heardWords == true || highPass?.heardWords == true
-
     private val signal = VocalSignal()
     private val bassCut = BassCut(SAMPLE_RATE)
     private val buffer = ShortArray(CHUNK_SAMPLES)
+    private var window = tempo.window
+    private var samplesRead = 0L
+    private var paused = true
 
-    fun accept(samples: ShortArray, count: Int, expectedWord: Double? = null): Int? {
-        original.tracker.expectedWord = expectedWord
-        filtered?.tracker?.expectedWord = expectedWord
-        highPass?.tracker?.expectedWord = expectedWord
-        val main = original.accept(samples, count)
-        val size = if (filtered == null) 0 else signal.process(samples, count, buffer)
-        val alternative = if (size > 0) filtered?.accept(buffer, size) else null
-        if (highPass != null) bassCut.process(samples, count, buffer)
-        return merge(main, alternative, highPass?.accept(buffer, count))
+    fun process(samples: ShortArray): Analysis {
+        require(samples.size == CHUNK_SAMPLES)
+        samplesRead += samples.size
+        val time = samplesRead * 1000 / SAMPLE_RATE
+        val voice = detector.accept(samples)
+        if (paused && voice?.sound == Sound.SINGING) {
+            // Flush guitar-only partials once per break, never on short fluctuations.
+            streams.forEach { it.reset() }
+            paused = false
+        }
+        if (window != tempo.window) {
+            window = tempo.window
+            grammar.build(window)?.let { phrases ->
+                streams.forEachIndexed { channel, stream -> stream.update(phrases, channel * C.staggerMs / C.blockMs) }
+            }
+        }
+        val main = streams[0].accept(samples, samples.size)
+        val size = signal.process(samples, samples.size, buffer)
+        val filtered = streams[1].accept(buffer, size)
+        bassCut.process(samples, samples.size, buffer)
+        val high = streams[2].accept(buffer, samples.size)
+        val raw = listOf(main, filtered, high)
+        val frame = tempo.step(time, voice, raw.filterNotNull())
+        if (frame.state == Motion.PAUSED && voice != null && voice.sound != Sound.SINGING) paused = true
+        return Analysis(frame, raw)
     }
-
-    private fun merge(main: Int?, vocal: Int?, treble: Int?): Int? {
-        val previous = position.cursor
-        val useVocal = vocal != null && (vocal > previous || treble == null)
-        val alternative = if (useVocal) vocal else treble
-        val stream = if (useVocal) filtered else highPass
-        val index = position.update(
-            main, alternative,
-            main != null && main == original.tracker.confirmedPosition,
-            alternative != null && alternative == stream?.tracker?.confirmedPosition,
-        ) ?: return null
-        original.tracker.follow(index, index < previous)
-        filtered?.tracker?.follow(index, index < previous)
-        highPass?.tracker?.follow(index, index < previous)
-        return index
-    }
-
-    fun finish(): Int? = merge(original.finish(), filtered?.finish(), highPass?.finish())
 }
 
-internal class SpeechStream(
-    private val recognizer: Recognizer,
-    var tracker: LyricsTracker,
-    native: NativeLibrary,
-) {
-    var heardWords = false
-        private set
+internal class SpeechStream(private val recognizer: Recognizer, native: NativeLibrary) {
     private var pending: String? = null
-    private var countdown = 0
+    private var countdown = 0L
+    private var previous: String? = null
+    private val acceptWaveform = native.getFunction("vosk_recognizer_accept_waveform_s")
 
-    fun update(next: LyricsTracker, grammar: String?, delayChunks: Int) {
-        tracker = next
-        if (pending == null) countdown = delayChunks
+    fun update(grammar: String, delay: Long) {
+        if (pending == null) countdown = delay
         pending = grammar
     }
 
-    private fun applyGrammar(finalized: Boolean) {
-        val grammar = pending ?: return
-        if (!finalized) recognizer.finalResult
-        recognizer.setGrammar(grammar)
-        previousPartial = null
-        pending = null
+    fun reset() {
+        recognizer.reset()
+        previous = null
     }
 
-    // Java's boolean wrapper discards the C API's -1 decoding-error return value.
-    private val acceptWaveform = native.getFunction("vosk_recognizer_accept_waveform_s")
-    private var previousPartial: String? = null
-
-    fun accept(samples: ShortArray, count: Int): Int? {
-        heardWords = false
-        if (pending != null && countdown-- <= 0) applyGrammar(false)
-        return when (val status = acceptWaveform.invokeInt(arrayOf(recognizer.pointer, samples, count))) {
-            0 -> report(recognizer.partialResult, false)
-            1 -> report(recognizer.result, true).also { applyGrammar(true) }
-            else -> throw IOException("Speech decoding failed: $status")
+    fun accept(samples: ShortArray, count: Int): Hypothesis? {
+        pending?.let { grammar ->
+            if (countdown-- <= 0) {
+                recognizer.finalResult
+                recognizer.setGrammar(grammar)
+                previous = null
+                pending = null
+            }
         }
-    }
-
-    fun finish(): Int? = report(recognizer.finalResult, true)
-
-    private fun report(result: String, isFinal: Boolean): Int? {
-        val text = JSONObject(result).getString(if (isFinal) "text" else "partial")
-        if (!isFinal && previousPartial == text) return null
-        previousPartial = if (isFinal) null else text
-        heardWords = text.replace("[unk]", "").isNotBlank()
-        return tracker.accept(text, isFinal)
+        val final = when (val result = acceptWaveform.invokeInt(arrayOf(recognizer.pointer, samples, count))) {
+            0 -> false
+            1 -> true
+            else -> throw IOException("Speech decoding failed: $result")
+        }
+        val text = if (final) JSONObject(recognizer.result).getString("text")
+            else JSONObject(recognizer.partialResult).getString("partial")
+        if (!final && text == previous) return null
+        previous = if (final) null else text
+        return Hypothesis(text, final)
     }
 }

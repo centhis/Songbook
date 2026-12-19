@@ -2,7 +2,6 @@ package ru.centhis.songbook.reader
 
 import android.Manifest
 import android.content.pm.PackageManager
-import android.os.SystemClock
 import android.util.Log
 import android.view.View
 import android.widget.Toast
@@ -32,8 +31,8 @@ internal class SmartScroll(
     private val indicator = binding.recordingIndicator
     private val scroll = binding.textScrollView
     private val layout = binding.textSongLayout
-    @Volatile private var visible = IntRange.EMPTY
-    @Volatile private var expectedWord: Double? = null
+    private val panel = recordings?.panel(binding.diagnosticFooter)
+    private var geometry: ScoreLayout? = null
     private val button = binding.smartScrollBtn
     private val highlight = LyricHighlight(binding.textScrollView, binding.textSongLayout)
     private var words = emptyList<LyricWord>()
@@ -47,6 +46,8 @@ internal class SmartScroll(
     }
 
     init {
+        if (panel != null) indicator.visibility = View.INVISIBLE
+        layout.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> geometry = null }
         button.setOnClickListener {
             if (session != null) stop() else requestStart()
         }
@@ -55,6 +56,7 @@ internal class SmartScroll(
     fun bind(lines: List<String>, rows: List<SongRow>) {
         words = songLyrics(lines)
         highlight.bind(rows, words)
+        geometry = null
         button.isEnabled = words.isNotEmpty()
     }
 
@@ -82,69 +84,43 @@ internal class SmartScroll(
         session = activity.lifecycleScope.launch {
             try {
                 val directory = SpeechModels.prepare(activity.applicationContext, language)
-                visible = highlight.visibleWords()
-                val tracker = withContext(Dispatchers.Default) { LyricsTracker(lyrics, visible.first, visible) }
-                val pace = LyricTempo()
-                expectedWord = null
-                var markedAt = 0L
+                val score = PerformanceScore(lyrics, LyricLanguage.valueOf(language.name))
+                val tempo = LyricTempo(score, highlight.visibleWords().first.coerceIn(lyrics.indices))
+                val motor = ScrollMotor()
+                var current: PerformanceFrame? = null
+                var markedAt: Long? = null
                 val projection = launch {
-                    var fraction = 0.0
                     while (isActive) {
-                        awaitFrame()
-                        visible = highlight.visibleWords()
-                        val now = SystemClock.elapsedRealtime()
-                        expectedWord = pace.expectedWord(now)
-                        if (!pace.active(now)) {
-                            if (markedAt != 0L && now - markedAt >= 1500) {
-                                highlight.clear()
-                                markedAt = 0L
-                            }
-                            continue
-                        }
-                        val spacing = layout.height.toDouble() / lyrics.size
-                        fraction += pace.advance(now, spacing, scroll.height, highlight.markedRowTop)
-                        val step = fraction.toInt()
-                        if (step > 0) {
-                            scroll.scrollBy(0, step)
-                            fraction -= step
-                        }
+                        val now = awaitFrame() / 1_000_000L
+                        val frame = current ?: continue
+                        val positions = geometry ?: highlight.geometry().also { geometry = it }
+                        val step = motor.advance(now, frame, positions, score, scroll.scrollY, scroll.height)
+                        if (step > 0) scroll.scrollBy(0, step)
                     }
                 }
                 try {
                     withContext(Dispatchers.IO) {
                         recordings?.openRecording(language.name).use { recording ->
-                            SongRecognizer(activity.assets).listen(
-                                directory, tracker, { visible }, { expectedWord },
-                                onReady = {
-                                    loading.cancel()
-                                    if (recording != null) indicator.visibility = View.VISIBLE
-                                },
-                                onSamples = recording?.let { output ->
-                                    { samples, evidence, supported, match ->
-                                        val metrics = withContext(Dispatchers.Main.immediate) {
-                                            val now = SystemClock.elapsedRealtime()
-                                            val position = match?.takeIf { it in visible }
-                                            ScrollMetrics(
-                                                now, evidence, supported, position, position?.let(highlight::offsetFromCenter),
-                                                highlight.markedRowTop, scroll.scrollY, scroll.height, layout.height.toDouble() / lyrics.size,
-                                                visible, expectedWord, pace.speed, pace.active(now), pace.braking,
-                                            )
-                                        }
-                                        output.append(samples, metrics)
+                            SongRecognizer(activity.assets).listen(directory, tempo, onReady = {
+                                loading.cancel()
+                                if (recording != null) indicator.visibility = View.VISIBLE
+                            }) { samples, result ->
+                                val frame = result.frame
+                                val metrics = withContext(Dispatchers.Main.immediate) {
+                                    current = frame
+                                    val match = frame.match
+                                    if (match != null) {
+                                        markedAt = frame.time
+                                        highlight.show(words[match.index])
+                                    } else if (markedAt?.let { frame.time - it > ScrollConfig.clearMs } == true) {
+                                        highlight.clear()
+                                        markedAt = null
                                     }
-                                },
-                                onVoice = { confirmed ->
-                                    val now = SystemClock.elapsedRealtime()
-                                    if (confirmed) pace.voice(now) else pace.possibleVoice(now)
-                                },
-                            ) { index ->
-                                val now = SystemClock.elapsedRealtime()
-                                if (index in highlight.visibleWords()) {
-                                    val offset = highlight.offsetFromCenter(index) ?: return@listen
-                                    pace.matched(index, now, offset)
-                                    markedAt = now
-                                    highlight.show(words[index])
+                                    panel?.update(result, motor.speed)
+                                    if (recording != null) ScrollMetrics(frame, scroll.scrollY, scroll.height, motor.speed)
+                                    else null
                                 }
+                                if (metrics != null) recording?.append(samples, metrics)
                             }
                         }
                     }
@@ -172,7 +148,8 @@ internal class SmartScroll(
     fun stop() {
         session?.cancel()
         session = null
-        indicator.visibility = View.GONE
+        indicator.visibility = if (panel != null) View.INVISIBLE else View.GONE
+        panel?.clear()
         highlight.clear()
         setActive(false)
     }

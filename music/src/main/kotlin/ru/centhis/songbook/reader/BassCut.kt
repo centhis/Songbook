@@ -24,7 +24,7 @@ class BassCut(sampleRate: Int) {
         }
     }
 
-    private val cutoff = 2 * PI * 220 / sampleRate
+    private val cutoff = 2 * PI * ScrollConfig.bassHz / sampleRate
     private val first = Section(cutoff, 0.5411961)
     private val second = Section(cutoff, 1.306563)
 

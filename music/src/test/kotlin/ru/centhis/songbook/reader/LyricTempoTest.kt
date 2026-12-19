@@ -1,196 +1,115 @@
 package ru.centhis.songbook.reader
 
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertTrue
+import org.junit.Assert.*
 import org.junit.Test
 
 class LyricTempoTest {
-    private val tempo = LyricTempo()
-    private fun frame(ms: Long) = tempo.advance(ms, 20.0, 1000)
-    private fun start() {
-        tempo.voice(0)
-        tempo.matched(0, 0, 0)
-        tempo.matched(2, 1000, 0)
-        assertEquals(0.0, frame(1500), 0.0)
-        tempo.matched(4, 2000, 0)
-        frame(2000)
+    private val score = PerformanceScore(List(180) { "song$it" }, LyricLanguage.EN)
+    private val tempo = LyricTempo(score, 0)
+    private val vocals = Classification(Sound.SINGING, .9)
+    private val guitar = Classification(Sound.INSTRUMENT, .9)
+    private fun step(ms: Long, voice: Classification, phrase: String = "") =
+        tempo.step(ms, voice, listOf(Hypothesis(phrase, true)))
+
+    private fun start(): PerformanceFrame {
+        step(200, vocals)
+        step(400, vocals, "song0")
+        step(1400, vocals, "song1 song2")
+        return step(2400, vocals, "song3 song4")
     }
 
-    @Test fun needsThreeAdvancingMatchesAndIgnoresDuplicatesAndBursts() {
-        tempo.voice(0)
-        tempo.matched(0, 0, 0)
-        tempo.matched(0, 500, 0)
-        tempo.matched(10, 510, 0)
-        tempo.matched(12, 1510, 0)
-        assertEquals(0.0, frame(1700), 0.0)
+    @Test fun onlyAcousticsCanStartOrResumeAndVoiceLossFreezesAfterTwoSeconds() {
+        val waiting = step(100, guitar, "song1 song2 song3")
+        assertEquals(Motion.WAITING, waiting.state)
+        assertNull(waiting.position)
+        val active = start()
+        assertEquals(Motion.MOVING, active.state)
+        assertEquals(500.0, active.msPerSyllable, 0.001)
+        assertEquals(1.0, step(3200, guitar, "song5").gain, 0.0)
+        assertEquals(Motion.SLOWING, step(3400, guitar).state)
+        assertEquals(.5, step(3900, guitar).gain, .001)
+        val paused = step(4400, guitar)
+        assertEquals(Motion.PAUSED, paused.state)
+        assertEquals(0.0, paused.gain, 0.0)
+        val late = step(31000, guitar, "song80 song81 song82")
+        assertEquals(paused.predicted, late.predicted, 0.0)
+        assertEquals(4, late.position)
+        assertEquals(Motion.PAUSED, step(31200, vocals, "song5").state)
+        val resumed = step(31400, vocals)
+        assertEquals(Motion.MOVING, resumed.state)
+        assertEquals(paused.predicted, resumed.predicted, 0.0)
+        assertEquals(active.msPerSyllable, resumed.msPerSyllable, 0.0)
+        assertEquals(paused.predicted + 2, step(32400, vocals).predicted, .001)
     }
 
-    @Test fun keepsMovingAcrossLongRecognitionGapsWhileSinging() {
+    @Test fun coastingCarriesTheScreenButDoesNotInventSungSyllables() {
+        val active = start()
+        val breath = step(3100, guitar)
+        assertEquals(1.0, breath.gain, 0.0)
+        step(3200, vocals)
+        val back = step(3400, vocals)
+        assertEquals(active.predicted, back.predicted, .001)
+        assertEquals(active.predicted + 1, step(3900, vocals).predicted, .001)
+    }
+
+    @Test fun noIsolatedWordCanResetTheClockOrRelocateOrCountAcrossChannels() {
         start()
-        var distance = 0.0
-        for (ms in 2020L..62000L step 20) {
-            if (ms % 500 == 0L) tempo.voice(ms)
-            distance += frame(ms)
-        }
-        assertTrue(distance in 2250.0..2400.0)
+        val next = step(2900, vocals, "song7")
+        assertEquals(5.0, next.predicted, .001)
+        assertEquals(7, next.position)
+        val miss = step(3400, vocals, "song22")
+        assertNull(miss.match)
+        assertEquals(6.0, miss.predicted, .001)
+        val found = step(6600, vocals, "song20 song21 song22")
+        assertEquals(22, found.position)
+        assertEquals(22.0, found.predicted, .001)
     }
 
-    @Test fun ignoresBreathsStopsAfterFiveSecondsAndRampsUpWithoutNewWords() {
+    @Test fun noImplausibleRelocationByDelayedPartial() {
         start()
-        for (ms in 2020L..6980L step 20) frame(ms)
-        assertTrue(frame(6999) > 0.0)
-        assertEquals(0.0, frame(7000), 0.0)
-        assertEquals(0.0, frame(30000), 0.0)
-        tempo.voice(30000)
-        val resumed = frame(30020)
-        assertTrue(resumed in 0.0001..0.05)
-        for (ms in 30040L..33000L step 20) frame(ms)
-        assertTrue(frame(33020) in 0.70..0.81)
+        assertNull(step(2500, vocals, "song19 song20 song21").match)
+        assertNull(step(3400, vocals, "song19 song20 song21").match)
+        assertEquals(4, step(3500, guitar).position)
     }
 
-    @Test fun offCenterMatchesAdjustSpeedGraduallyAndNeverReverse() {
+    @Test fun recoveryCountsOnlyActiveSingingAndNeedsReliableEvidence() {
         start()
-        for (ms in 2020L..4000L step 20) frame(ms)
-        tempo.voice(4000)
-        val steady = frame(4020)
-        tempo.matched(8, 4020, 490)
-        val next = frame(4040)
-        assertTrue(next > steady && next - steady < 0.04)
-        for (ms in 4060L..5000L step 20) frame(ms)
-        val faster = frame(5020)
-        assertTrue(faster > next)
-        tempo.matched(10, 5020, -490)
-        for (ms in 5040L..7000L step 20) assertTrue(frame(ms) in 0.0..faster)
-        assertTrue(frame(7020) < steady)
+        for (ms in 2600L..12400L step 200) step(ms, vocals)
+        assertEquals(Motion.RECOVERING, step(12600, vocals).state)
+        assertEquals(Motion.RECOVERING, step(12800, vocals, "song25").state)
+        val recovered = step(13000, vocals, "song25 song26")
+        assertEquals(Motion.MOVING, recovered.state)
+        assertEquals(6..86, recovered.window)
     }
 
-    @Test fun consistentLyricsCanStartAndSustainMotionWhenGuitarMasksTheVoice() {
-        tempo.matched(1, 100, 0)
-        assertTrue(!tempo.active(100))
-        tempo.matched(3, 1100, 0)
-        assertEquals(0.0, frame(1200), 0.0)
-        tempo.matched(5, 2100, 0)
-        assertTrue(frame(2200) > 0)
-        tempo.matched(10, 5100, 0)
-        assertTrue(frame(9000) > 0)
-        assertEquals(0.0, frame(10100), 0.0)
-        tempo.matched(14, 10200, 0)
-        assertTrue(frame(10300) > 0.0)
+    @Test fun localFourRowsIncludeChordsSpaceAndRespectCorrectionLimit() {
+        val rows = List(6) { PrintedLine(it*2..it*2+1, 500+it*120, 540+it*120) }
+        val layout = ScoreLayout(rows, 3000)
+        assertEquals(120.0, layout.target(score, 0.0, 500.0, 20, 1000), .001)
+        assertEquals(84.0, layout.target(score, 0.0, 500.0, 500, 1000), .001)
+        assertEquals(156.0, layout.target(score, 0.0, 500.0, 0, 500), .001)
     }
 
-    @Test fun weakEvidenceOnlySustainsAnEstablishedPerformance() {
-        for (ms in 0L..10000L step 200) tempo.possibleVoice(ms)
-        assertTrue(!tempo.active(10000))
-        tempo.matched(0, 10100, 0)
-        tempo.matched(2, 11100, 0)
-        tempo.matched(4, 12100, 0)
-        for (ms in 13000L..24000L step 1000) tempo.possibleVoice(ms)
-        assertTrue(frame(24100) > 0)
-        tempo.possibleVoice(28000)
-        assertEquals(0.0, frame(29000), 0.0)
-        tempo.possibleVoice(30000)
-        tempo.possibleVoice(31000)
-        assertEquals(0.0, frame(31000), 0.0)
-        tempo.voice(32000)
-        assertTrue(frame(32020) > 0)
+    @Test fun motorSmoothlyRestartsAndNeverReverses() {
+        val active = start()
+        val layout = ScoreLayout(listOf(PrintedLine(0..8, 0, 30)), 600)
+        val motor = ScrollMotor()
+        fun frame(ms: Long, f: PerformanceFrame) = motor.advance(ms, f, layout, score, 800, 1000)
+        for (t in 0L..4000L step 20) assertTrue(frame(t, active) >= 0)
+        val running = motor.speed
+        frame(4020, active.copy(gain = .5, voice = guitar))
+        assertEquals(running / 2, motor.speed, .001)
+        frame(4040, active.copy(gain = 0.0))
+        assertEquals(0, frame(4060, active))
+        assertTrue(motor.speed in 0.01..running / 10)
     }
 
-    @Test fun alternatingScreenEdgesCannotWhipTheSpeedAround() {
-        start()
-        for (ms in 2020L..8000L step 20) {
-            if (ms % 500L == 0L) tempo.voice(ms)
-            frame(ms)
-        }
-        var previous = frame(8020)
-        for (ms in 8040L..30000L step 20) {
-            if (ms % 1000L == 0L) {
-                val bottom = ms % 4000 < 2000
-                tempo.matched((ms / 500).toInt(), ms, if (bottom) 480 else -480)
-                tempo.voice(ms)
-            }
-            val distance = frame(ms)
-            // The old symmetric cap prevented braking before the line left
-            // the screen. Still constrain every acceleration and brake frame.
-            val maxChange = if (tempo.braking) previous * 0.13 else maxOf(previous, 0.58) * 0.0031
-            assertTrue("Sudden speed change at $ms", kotlin.math.abs(distance - previous) <= maxChange)
-            if (tempo.braking) assertTrue(distance < previous)
-            previous = distance
-        }
-    }
-
-    @Test fun firstMatchAfterBreakResumesWithoutIncludingTheBreakInTempo() {
-        start()
-        assertEquals(0.0, frame(15000), 0.0)
-        tempo.matched(16, 16000, 0)
-        assertTrue(frame(16020) in 0.0001..0.05)
-        for (ms in 16040L..20000L step 20) frame(ms)
-        assertTrue(frame(20020) in 0.76..0.81)
-    }
-
-    @Test fun silenceAndIsolatedWeakSoundsCannotRestartTheSong() {
-        start()
-        assertEquals(0.0, frame(7000), 0.0)
-        tempo.possibleVoice(10000)
-        tempo.possibleVoice(10100)
-        assertEquals(0.0, frame(11000), 0.0)
-        tempo.possibleVoice(15000)
-        assertEquals(0.0, frame(15020), 0.0)
-    }
-
-    @Test fun instrumentalTimeIsNotCountedEvenWhenOnlyWeakVocalsResumeTheSong() {
-        start()
-        tempo.voice(4000)
-        assertEquals(8.0, tempo.expectedWord(4000)!!, 0.01)
-        assertEquals(8.0, tempo.expectedWord(60000)!!, 0.01)
-        tempo.possibleVoice(61000)
-        tempo.possibleVoice(61800)
-        assertTrue(!tempo.active(61800))
-        tempo.possibleVoice(62600)
-        assertTrue(tempo.active(62600))
-        assertEquals(8.0, tempo.expectedWord(62600)!!, 0.01)
-        assertTrue(frame(62620) in 0.0001..0.05)
-        assertEquals(10.0, tempo.expectedWord(63600)!!, 0.01)
-    }
-
-    @Test fun fastStartDoesNotCarrySlowlySungLineOffTheTop() {
-        // Three quick matches imply 100 px/s. The next line takes six seconds.
-        tempo.voice(0)
-        tempo.matched(0, 0, 0)
-        tempo.matched(2, 400, 0)
-        tempo.matched(4, 800, 0)
-        for (ms in 820L..4000L step 20) frame(ms)
-        var distance = 0.0
-        for (ms in 4020L..10000L step 20) {
-            if (ms % 1000L == 20L) {
-                tempo.matched(20 + ((ms - 4020) / 1000).toInt(), ms, -420 - distance.toInt())
-            }
-            distance += frame(ms)
-        }
-        assertTrue("Line moved $distance px with 80 px left", distance in 0.0..70.0)
-        tempo.matched(26, 10020, 0)
-        for (ms in 10040L..14000L step 20) frame(ms)
-        assertTrue("Speed did not recover", frame(14020) > 0.2)
-    }
-
-    @Test fun measuredRowTopWinsOverEstimatedCenterAndReleasesOnRecognitionGap() {
-        start()
-        for (ms in 2020L..6000L step 20) frame(ms)
-        tempo.matched(12, 6000, -410)
-        var distance = 0.0
-        for (ms in 6020L..8500L step 20) {
-            distance += tempo.advance(ms, 20.0, 1000, 36 - distance.toInt())
-        }
-        assertTrue("The rendered row must remain visible", distance in 0.0..35.9)
-        for (ms in 8520L..22000L step 20) {
-            if (ms % 500L == 0L) tempo.voice(ms)
-            tempo.advance(ms, 20.0, 1000, -100)
-        }
-        assertTrue("A stale mark must not stall the song", frame(22020) > 0.6)
-    }
-
-    @Test fun delayedFrameCannotCauseCatchUpJump() {
-        start()
-        assertTrue(frame(3900) in 0.0..2.0)
-        assertEquals(0.0, frame(3900), 0.0)
+    @Test fun syllablesAndWrappedLines() {
+        assertEquals(3, syllables("музыка", LyricLanguage.RU))
+        assertEquals(0, syllables("в", LyricLanguage.RU))
+        assertEquals(2, syllables("little", LyricLanguage.EN))
+        assertEquals(1, syllables("love", LyricLanguage.EN))
+        assertEquals(2, syllables("bonjour", LyricLanguage.FR))
+        assertEquals(1, syllables("chante", LyricLanguage.FR))
     }
 }

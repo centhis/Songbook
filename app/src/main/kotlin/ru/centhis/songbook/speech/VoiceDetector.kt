@@ -4,11 +4,14 @@ import android.content.res.AssetManager
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.nio.channels.FileChannel
+import kotlin.math.exp
+import kotlin.math.sqrt
 import org.tensorflow.lite.Interpreter
+import ru.centhis.songbook.reader.Classification
+import ru.centhis.songbook.reader.ScrollConfig as C
+import ru.centhis.songbook.reader.Sound
 
-internal enum class VoiceEvidence { NONE, WEAK, ACCOMPANIED, CONFIRMED }
-
-/** YAMNet runs on overlapping microphone windows, independently of Vosk's vocabulary. */
+/** The trained head consumes unit-normalised, zero-point corrected YAMNet embeddings. */
 internal class VoiceDetector(assets: AssetManager) : AutoCloseable {
     private val model = assets.openFd("speech-models/yamnet.tflite").use { fd ->
         fd.createInputStream().channel.use {
@@ -17,40 +20,51 @@ internal class VoiceDetector(assets: AssetManager) : AutoCloseable {
     }
     private val interpreter = Interpreter(model, Interpreter.Options().setNumThreads(1))
     private val samples = FloatArray(interpreter.getInputTensor(0).numElements())
-    private val input = ByteBuffer.allocateDirect(samples.size * Float.SIZE_BYTES).order(ByteOrder.nativeOrder())
-    private val scores = ByteBuffer.allocateDirect(interpreter.getOutputTensor(0).numBytes()).order(ByteOrder.nativeOrder())
-    private var pending = 0
-    private var previous = false
+    private val features = interpreter.getOutputTensor(0)
+    private val zero = features.quantizationParams().zeroPoint
+    private val output = ByteBuffer.allocateDirect(features.numBytes()).order(ByteOrder.nativeOrder())
+    private val weights = assets.open("speech-models/vocal-head.bin").use {
+        ByteBuffer.wrap(it.readBytes()).order(ByteOrder.LITTLE_ENDIAN).asFloatBuffer()
+    }
+    private val logits = DoubleArray(Sound.entries.size)
+    private var pending = 0L
+    private var vocal = false
 
-    fun accept(chunk: ShortArray): VoiceEvidence {
+    init {
+        check(features.name().endsWith("layer28/reduce_mean"))
+        check(weights.limit() == (features.numElements() + 1) * logits.size)
+    }
+
+    fun accept(chunk: ShortArray): Classification? {
         val offset = samples.size - chunk.size
         samples.copyInto(samples, 0, chunk.size)
         for (i in chunk.indices) samples[offset + i] = chunk[i] / 32768f
-        if (++pending < 2) return VoiceEvidence.NONE
+        pending += C.blockMs
+        if (pending < C.analysisMs) return null
         pending = 0
-        input.rewind()
-        input.asFloatBuffer().put(samples)
-        scores.rewind()
-        interpreter.run(input, scores)
-        // Class IDs from the label file embedded in the pinned model.
-        val vocal = VOICE_CLASSES.maxOf { scores.getFloat(it * Float.SIZE_BYTES) }
-        val detected = vocal >= 0.08f
-        val confirmed = vocal >= 0.35f || (detected && previous)
-        previous = detected
-        return when {
-            confirmed -> VoiceEvidence.CONFIRMED
-            // A weak vocal score needs supporting evidence from music or Vosk.
-            vocal >= 3f / 256 && scores.getFloat(MUSIC * Float.SIZE_BYTES) >= 0.5f -> VoiceEvidence.ACCOMPANIED
-            vocal >= 3f / 256 -> VoiceEvidence.WEAK
-            else -> VoiceEvidence.NONE
+        output.rewind()
+        interpreter.run(samples, output)
+        var norm = 0.0
+        logits.fill(0.0)
+        for (i in 0 until output.capacity()) {
+            val x = (output.get(i) - zero).toDouble()
+            norm += x * x
+            for (j in logits.indices) logits[j] += x * weights[i * logits.size + j]
         }
+        norm = sqrt(norm).coerceAtLeast(1.0)
+        for (j in logits.indices) {
+            logits[j] = exp(logits[j] / norm + weights[output.capacity() * logits.size + j])
+        }
+        val sum = logits.sum()
+        // Hysteresis prevents rapid class changes around the decision boundary.
+        vocal = logits[0] / sum >= if (vocal) C.sustainThreshold else C.voiceThreshold
+        val label = when {
+            vocal -> Sound.SINGING
+            logits[1] >= logits[2] -> Sound.INSTRUMENT
+            else -> Sound.NOISE
+        }
+        return Classification(label, logits[label.ordinal] / sum)
     }
 
     override fun close() = interpreter.close()
-
-    private companion object {
-        const val MUSIC = 132
-        // Speech, child speech, singing through humming, vocal music.
-        val VOICE_CLASSES = intArrayOf(0, 1, 24, 25, 26, 27, 28, 29, 30, 31, 32, 249)
-    }
 }

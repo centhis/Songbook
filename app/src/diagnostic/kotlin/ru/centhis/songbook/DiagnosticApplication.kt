@@ -10,6 +10,8 @@ import ru.centhis.songbook.reader.ScrollRecordings
 import ru.centhis.songbook.speech.CHUNK_SAMPLES
 
 internal class DiagnosticApplication : SongbookApplication(), ScrollRecordings {
+    override fun panel(footer: android.widget.FrameLayout) = ScrollPanel(footer)
+
     override fun openRecording(language: String): ScrollRecording {
         val folder = File(noBackupFilesDir, "scroll-tests/${System.currentTimeMillis()}-$language")
         if (!folder.mkdirs()) throw IOException("Cannot create diagnostic session")
@@ -31,12 +33,12 @@ internal class Capture(private val folder: File) : ScrollRecording {
     override fun append(samples: ShortArray, metrics: ScrollMetrics) = with(metrics) {
         if (chunks % 10 == 0 && folder.usableSpace < 32L * 1024 * 1024) throw IOException("Insufficient free space")
         if (chunks == 0) {
-            trace.write("chunk,time,evidence,supported,match,offset,rowTop,scrollY,height,pixelsPerWord,first,last,expected,speed,active,braking\n")
+            trace.write("chunk,time,sound,confidence,match,scrollY,height,first,last,predicted,speed,state,msPerSyllable\n")
         }
         buffer.asShortBuffer().put(samples)
         audio.write(buffer.array())
-        trace.write(listOf(chunks++, time, evidence, supported, match, offset, rowTop, scrollY, height,
-            pixelsPerWord, window.first, window.last, expected, speed, active, braking)
+        trace.write(listOf(chunks++, frame.time, frame.voice.sound, frame.voice.confidence, frame.match?.index,
+            scrollY, height, frame.window.first, frame.window.last, frame.predicted, speed, frame.state, frame.msPerSyllable)
             .joinToString(",", postfix = "\n") { it?.toString().orEmpty() })
         if (chunks % 10 == 0) {
             audio.flush()

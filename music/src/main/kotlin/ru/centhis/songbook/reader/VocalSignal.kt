@@ -8,12 +8,12 @@ import kotlin.math.sqrt
 /** Streaming spectral attenuation and 1.15x resampling of mono 16-bit PCM. */
 class VocalSignal {
     private companion object {
-        const val WINDOW_SIZE = 1024
-        const val HOP_SIZE = WINDOW_SIZE / 4
+        const val WINDOW_SIZE = ScrollConfig.fftSize
+        const val HOP_SIZE = WINDOW_SIZE / ScrollConfig.fftOverlap
         const val LAST_BIN = WINDOW_SIZE / 2
-        const val SMOOTH_RADIUS = 9
-        const val SPEED_NUMERATOR = 23
-        const val SPEED_DENOMINATOR = 20
+        const val SMOOTH_RADIUS = ScrollConfig.spectralRadius
+        const val SPEED_NUMERATOR = ScrollConfig.speedNumerator
+        const val SPEED_DENOMINATOR = ScrollConfig.speedDenominator
     }
 
     private val window = DoubleArray(WINDOW_SIZE) { i ->
@@ -25,7 +25,7 @@ class VocalSignal {
     private val real = DoubleArray(WINDOW_SIZE)
     private val imaginary = DoubleArray(WINDOW_SIZE)
     private val average = DoubleArray(LAST_BIN + 1)
-    private val bitReversed = IntArray(WINDOW_SIZE) { Integer.reverse(it) ushr (32 - 10) }
+    private val bitReversed = IntArray(WINDOW_SIZE) { Integer.reverse(it) ushr (32 - WINDOW_SIZE.countTrailingZeroBits()) }
     private val cosine = DoubleArray(LAST_BIN) { cos(2 * PI * it / WINDOW_SIZE) }
     private val sine = DoubleArray(LAST_BIN) { sin(2 * PI * it / WINDOW_SIZE) }
 
@@ -78,13 +78,13 @@ class VocalSignal {
         // Persistent peaks are attenuated relative to their neighboring frequency bins.
         for (bin in 0..LAST_BIN) {
             val magnitude = sqrt(real[bin] * real[bin] + imaginary[bin] * imaginary[bin])
-            average[bin] += 0.15 * (magnitude - average[bin])
+            average[bin] += ScrollConfig.spectralRate * (magnitude - average[bin])
         }
         var sum = 0.0
         for (bin in 0..SMOOTH_RADIUS) sum += average[bin]
         for (bin in 0..LAST_BIN) {
             val smoothed = sum / (2 * SMOOTH_RADIUS + 1)
-            val mask = (0.8 * smoothed / (average[bin] + 1)).coerceIn(0.06, 1.0)
+            val mask = (ScrollConfig.attenuation * smoothed / (average[bin] + 1)).coerceIn(ScrollConfig.minGain, 1.0)
             real[bin] *= mask
             imaginary[bin] *= mask
             if (bin in 1 until LAST_BIN) {

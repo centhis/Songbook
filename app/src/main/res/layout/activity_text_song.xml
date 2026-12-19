@@ -166,7 +166,7 @@
         android:scrollbarStyle="insideOverlay"
         android:scrollbars="horizontal"
         android:visibility="gone"
-        app:layout_constraintBottom_toBottomOf="parent"
+        app:layout_constraintBottom_toTopOf="@+id/diagnosticFooter"
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintStart_toStartOf="parent"
         tools:visibility="visible">
@@ -181,4 +181,11 @@
             android:paddingTop="10dp"
             android:paddingBottom="16dp" />
     </HorizontalScrollView>
+
+    <FrameLayout
+        android:id="@+id/diagnosticFooter"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:visibility="gone"
+        app:layout_constraintBottom_toBottomOf="parent" />
 </androidx.constraintlayout.widget.ConstraintLayout>

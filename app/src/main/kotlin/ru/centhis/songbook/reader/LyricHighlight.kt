@@ -48,12 +48,13 @@ internal class LyricHighlight(private val scroll: ScrollView, private val layout
         return if (first < 0) IntRange.EMPTY else first..last
     }
 
-    fun offsetFromCenter(index: Int): Int? {
-        val row = layout.getChildAt(intervals.indexOfFirst { index in it }) ?: return null
-        return (row.top + row.bottom - scroll.height) / 2 - scroll.scrollY
+    fun geometry(): ScoreLayout {
+        val lines = intervals.mapIndexedNotNull { i, words ->
+            val row = layout.getChildAt(i) ?: return@mapIndexedNotNull null
+            if (words.isEmpty()) null else PrintedLine(words, row.top, row.bottom)
+        }
+        return ScoreLayout(lines, layout.height)
     }
-
-    val markedRowTop: Int? get() = marked.firstOrNull()?.let { it.top - scroll.scrollY }
 
     fun clear() {
         marked.forEach { it.text = it.text.toString() }

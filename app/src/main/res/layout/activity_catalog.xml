@@ -8,16 +8,34 @@
     android:orientation="vertical"
     tools:context=".activities.MainActivity">
 
-    <EditText
-        android:importantForAutofill="no"
-        android:id="@+id/mainSearchET"
-        style="@style/CatalogSearchField"
-        android:hint="@string/search_name"
+    <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginHorizontal="16dp"
         android:layout_marginTop="8dp"
-        android:imeOptions="actionDone" />
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
+
+        <EditText
+            android:id="@+id/mainSearchET"
+            style="@style/CatalogSearchField"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:hint="@string/search_name"
+            android:imeOptions="actionDone"
+            android:importantForAutofill="no" />
+
+        <ImageButton
+            android:id="@+id/librarySearch"
+            android:layout_width="52dp"
+            android:layout_height="52dp"
+            android:layout_marginStart="8dp"
+            android:background="@drawable/sb_button"
+            android:contentDescription="@string/library_search_title"
+            android:src="@drawable/library_search"
+            android:tooltipText="@string/library_search_title" />
+    </LinearLayout>
 
     <FrameLayout
         android:layout_width="match_parent"

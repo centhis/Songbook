@@ -76,6 +76,10 @@ sealed class CatalogActivity : AppCompatActivity() {
                 }
             }
         }
+        binding.librarySearch.setOnClickListener {
+            startActivity(Intent(this, LibrarySearchActivity::class.java)
+                .putExtra(LibrarySearchActivity.QUERY, binding.mainSearchET.text.toString()))
+        }
         binding.bindCatalog()
     }
 

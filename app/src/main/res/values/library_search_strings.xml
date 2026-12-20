@@ -1,0 +1,12 @@
+<resources>
+    <string name="library_search_title">Поиск по библиотеке</string>
+    <string name="library_search_hint">Исполнитель, песня или текст</string>
+    <string name="library_search_clear">Очистить запрос</string>
+    <string name="library_search_prompt">Введите имя исполнителя, название или слова песни</string>
+    <string name="library_search_loading">Поиск по библиотеке…</string>
+    <string name="library_search_count">Найдено: %1$d</string>
+    <string name="library_search_none">Ничего не найдено</string>
+    <string name="library_search_error">Не удалось прочитать библиотеку</string>
+    <string name="library_search_partial">Часть библиотеки недоступна. Результаты могут быть неполными.</string>
+    <string name="library_search_retry">Повторить</string>
+</resources>

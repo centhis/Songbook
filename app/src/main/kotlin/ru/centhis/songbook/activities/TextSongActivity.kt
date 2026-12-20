@@ -152,13 +152,12 @@ class TextSongActivity : AppCompatActivity() {
 
     override fun onOptionsItemSelected(item: MenuItem): Boolean {
         when (item.itemId) {
-            android.R.id.home -> leave(authorIntent())
+            android.R.id.home -> leave(catalogIntent())
             R.id.action_song_settings ->
                 leave(Intent(this, SettingsSongActivity::class.java).putExtra("item", this.item))
             R.id.actionSwitchInstrument -> {
                 val next = if (instrument == Instrument.UKULELE) Instrument.GUITAR else Instrument.UKULELE
-                leave(Intent(this, TextSongActivity::class.java).putExtra("item", this.item)
-                    .putExtra(SettingsContract.SONG_VERSION, next.version))
+                leave(Intent(intent).putExtra(SettingsContract.SONG_VERSION, next.version))
             }
             R.id.action_edit -> edit(SettingsContract.SONG_EDIT_VERSION_GUITAR)
             R.id.action_add_ukulele_version -> edit(SettingsContract.SONG_EDIT_VERSION_UKULELE)
@@ -243,11 +242,17 @@ class TextSongActivity : AppCompatActivity() {
 
     private fun edit(version: String) {
         leave(Intent(this, EditTextActivity::class.java).putExtra("item", item)
+            .putExtra(LibrarySearchActivity.FROM_SEARCH, fromSearch)
             .putExtra(SettingsContract.SONG_VERSION, instrument.version)
             .putExtra(SettingsContract.SONG_EDIT_VERSION, version))
     }
 
-    private fun authorIntent(): Intent {
+    private val fromSearch get() = intent.getBooleanExtra(LibrarySearchActivity.FROM_SEARCH, false)
+
+    private fun catalogIntent(authorRemoved: Boolean = false): Intent {
+        if (fromSearch) return Intent(this, LibrarySearchActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+        if (authorRemoved) return artistsIntent()
         val directory = library.file(item).parentFile
         val author = Item(
             name = preferences.getString(SettingsContract.CURRENT_AUTHOR, null) ?: directory?.name.orEmpty(),
@@ -274,7 +279,7 @@ class TextSongActivity : AppCompatActivity() {
                 lifecycleScope.launch {
                     try {
                         val authorRemoved = library.delete(item)
-                        leave(if (authorRemoved) artistsIntent() else authorIntent())
+                        leave(catalogIntent(authorRemoved))
                     } catch (error: IOException) {
                         Log.e(TAG, "Can't delete song", error)
                     }

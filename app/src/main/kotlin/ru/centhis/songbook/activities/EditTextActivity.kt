@@ -115,6 +115,7 @@ class EditTextActivity : AppCompatActivity() {
         intent.getStringExtra(SettingsContract.SONG_VERSION)?.let {
             reader.putExtra(SettingsContract.SONG_VERSION, it)
         }
+        reader.putExtra(LibrarySearchActivity.FROM_SEARCH, intent.getBooleanExtra(LibrarySearchActivity.FROM_SEARCH, false))
         startActivity(reader)
     }
 

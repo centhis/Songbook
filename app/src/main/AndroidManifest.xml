@@ -16,6 +16,11 @@
         android:supportsRtl="true"
         android:theme="@style/Theme.Songbook">
         <activity
+            android:name=".activities.LibrarySearchActivity"
+            android:exported="false"
+            android:label="@string/library_search_title"
+            android:windowSoftInputMode="adjustResize" />
+        <activity
             android:name=".activities.SearchActivity"
             android:exported="false" />
         <activity

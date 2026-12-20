@@ -73,7 +73,7 @@ internal class LyricHighlight(private val scroll: ScrollView, private val layout
             val view = layout.getChildAt(i) as TextView
             val color = view.context.getColor(R.color.sb_accent)
             val ink = view.context.getColor(R.color.sb_on_accent)
-            view.text = SpannableString(row.text).apply {
+            view.text = SpannableString(view.text.toString()).apply {
                 setSpan(BackgroundColorSpan(color), start, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
                 setSpan(ForegroundColorSpan(ink), start, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
             }

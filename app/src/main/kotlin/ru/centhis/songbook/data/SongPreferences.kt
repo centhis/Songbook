@@ -16,8 +16,12 @@ class SongPreferences private constructor(
     fun getInt(key: String, default: Int): Int =
         values?.optString(key)?.toIntOrNull() ?: default
 
-    fun putInt(key: String, value: Int) {
-        val snapshot = values?.put(key, value.toString())?.toString() ?: return
+    fun getString(key: String): String? = values?.optString(key)?.takeIf(String::isNotEmpty)
+
+    fun putInt(key: String, value: Int) = putString(key, value.toString())
+
+    fun putString(key: String, value: String) {
+        val snapshot = values?.put(key, value)?.toString() ?: return
         writes.launch { save(file, snapshot) }
     }
 

@@ -109,7 +109,7 @@ class SettingsActivity : DropboxActivity() {
         bindSongFontSize()
         bindScrollCountdown()
 
-        binding.defaultShowChordSwitch.isChecked = prefs.getBoolean(SettingsContract.SHOW_CHORDS, false)
+        binding.defaultShowChordSwitch.isChecked = prefs.getBoolean(SettingsContract.SHOW_CHORDS, true)
         binding.defaultShowChordSwitch.setOnCheckedChangeListener { _, isChecked ->
             prefs.edit().putBoolean(SettingsContract.SHOW_CHORDS, isChecked).apply()
         }

@@ -6,9 +6,10 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.core.view.doOnLayout
 import ru.centhis.songbook.R
+import ru.centhis.songbook.data.Song
 
 internal fun LinearLayout.renderSongText(
-    lines: List<String>,
+    song: Song,
     fontSize: Int,
     semitones: Int,
     onRendered: (List<SongRow>) -> Unit,
@@ -17,9 +18,9 @@ internal fun LinearLayout.renderSongText(
     doOnLayout {
         post {
             val paint = songTextView(fontSize).paint
-            val available = width - paddingLeft - paddingRight
+            val available = (width - paddingLeft - paddingRight - 1).coerceAtLeast(1)
             val columns = (available / paint.measureText("a")).toInt().coerceIn(1, 156)
-            val rows = SongLayout.rows(lines, columns, semitones)
+            val rows = SongLayout.rows(song, columns, semitones) { paint.measureText(it) <= available }
             val lyrics = context.getColor(R.color.sb_text)
             val chords = context.getColor(R.color.sb_accent)
             val chordSpacing = resources.getDimensionPixelSize(R.dimen.reader_chord_row_spacing)
@@ -28,7 +29,11 @@ internal fun LinearLayout.renderSongText(
             rows.forEachIndexed { index, row ->
                 val previous = rows.getOrNull(index - 1)
                 addView(songTextView(fontSize).apply {
-                    text = row.text
+                    val display = row.text.replace('\t', ' ')
+                    text = display
+                    // Tablature and a single long symbol must fit without clipping.
+                    val measured = paint.measureText(display)
+                    if (measured > available) textScaleX = available / measured
                     setTextColor(if (row.isChord) chords else lyrics)
                     (layoutParams as LinearLayout.LayoutParams).topMargin = when {
                         previous == null -> 0

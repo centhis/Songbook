@@ -16,28 +16,26 @@
         android:clipToPadding="false"
         android:paddingVertical="8dp">
 
-        <TextView
-            android:id="@+id/test_find"
+        <LinearLayout
+            android:id="@+id/previewText"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:fontFamily="monospace"
-            android:textColor="@color/sb_text"
-            android:textSize="16sp" />
+            android:orientation="vertical" />
     </ScrollView>
 
     <HorizontalScrollView
         android:id="@+id/chordsSV"
         android:layout_width="match_parent"
-        android:layout_height="wrap_content"
+        android:layout_height="@dimen/reader_chord_strip_height"
         android:layout_marginTop="8dp"
         android:background="@drawable/sb_card"
-        android:padding="12dp"
+        android:padding="4dp"
         android:visibility="gone">
 
         <LinearLayout
             android:id="@+id/searchChordsLL"
             android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
+            android:layout_height="match_parent"
             android:orientation="horizontal" />
     </HorizontalScrollView>
 

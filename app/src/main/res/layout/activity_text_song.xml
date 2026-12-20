@@ -150,9 +150,9 @@
     <HorizontalScrollView
         android:id="@+id/textChordsSV"
         android:layout_width="0dp"
-        android:layout_height="wrap_content"
+        android:layout_height="@dimen/reader_chord_strip_height"
         android:layout_marginHorizontal="@dimen/reader_control_inset"
-        android:layout_marginBottom="16dp"
+        android:layout_marginBottom="6dp"
         android:background="@drawable/sb_card"
         android:clipToOutline="true"
         android:fillViewport="true"
@@ -167,12 +167,10 @@
         <LinearLayout
             android:id="@+id/textChordsLL"
             android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
+            android:layout_height="match_parent"
             android:gravity="center"
             android:orientation="horizontal"
-            android:paddingHorizontal="8dp"
-            android:paddingTop="10dp"
-            android:paddingBottom="16dp" />
+            android:padding="4dp" />
     </HorizontalScrollView>
 
     <FrameLayout

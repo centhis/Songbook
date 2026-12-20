@@ -17,7 +17,6 @@ internal object SongPageParser {
 
     fun amDmSong(document: Document): ParsedSong = ParsedSong(
         text = document.selectFirst("div.b-podbor__text")?.wholeText(),
-        chordsSrc = document.select("div#song_chords img").map { it.absUrl("src") },
     )
 
     fun fiveLadCatalog(html: String, artistPage: Boolean): List<SearchSongResult> = buildList {

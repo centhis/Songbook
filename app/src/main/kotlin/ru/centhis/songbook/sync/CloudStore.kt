@@ -27,4 +27,4 @@ internal interface CloudStore {
     fun delete(file: RemoteFile)
 }
 
-internal val libraryFolders = setOf("songs", "chords", "ukuleleChords")
+internal val libraryFolders = setOf("songs")

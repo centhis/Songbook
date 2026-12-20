@@ -2,8 +2,7 @@
 <resources>
     <dimen name="reader_control_inset">6dp</dimen>
     <dimen name="reader_control_gap">2dp</dimen>
-    <dimen name="reader_diagram_size">70dp</dimen>
-    <dimen name="reader_diagram_inset">4dp</dimen>
     <dimen name="reader_chord_row_spacing">16dp</dimen>
     <dimen name="reader_lyric_row_spacing">3dp</dimen>
+    <dimen name="reader_chord_strip_height">122dp</dimen>
 </resources>

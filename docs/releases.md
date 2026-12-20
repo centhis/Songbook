@@ -20,6 +20,7 @@
 | `perf/cloud-transfers` | Параллельная передача и сокращение числа облачных запросов. Основана на `fix/drive-authorization`. |
 | `fix/cloud-account-settings` | Смена папки, проверка Dropbox и запоминание аккаунта Google. Основана на `perf/cloud-transfers`. |
 | `feature/smart-scroll` | Офлайн-распознавание, подсветка слова и прокрутка по голосу от `v1.3.0`. |
+| `feature/chord-diagrams` | Переносы строк, распознавание аккордов и офлайн-схемы. |
 | `release/1.4.7` | Подготовка умной прокрутки к выпуску и проверка состава APK. |
 | `fix/…`, `build/…`, `migration/…` | Короткие ветки от актуальной `main`. Одна задача на ветку. |
 
@@ -33,18 +34,22 @@
 
 | Вариант | Имя версии | Пакет | Код |
 | --- | --- | --- | --- |
-| release | 1.4.7 | `ru.centhis.songbook` | 37 |
-| debug | 1.4.7-dev | `ru.centhis.songbook.debug` | 37 или значение `-PsongbookTestVersion=N` |
-| diagnostic | 1.4.7-diagnostic | `ru.centhis.songbook.debug` | 37 |
+| release | 1.5.0 | `ru.centhis.songbook` | 40 |
+| debug | 1.5.0-dev | `ru.centhis.songbook.debug` | 40 или значение `-PsongbookTestVersion=N` |
+| diagnostic | 1.5.0-diagnostic | `ru.centhis.songbook.debug` | 40 |
 
 Diagnostic и debug обновляют друг друга и используют общий счётчик версий. Для каждого нового выпуска увеличивать код относительно всех ранее распространённых сборок этого пакета. Для обновления тестового телефона использовать код не ниже указанного в проекте и строго больше установленного. Локальный помощник делает это автоматически. При сборке вручную проверить текущий код и передать следующее значение.
 
 ```sh
 adb shell dumpsys package ru.centhis.songbook.debug | grep versionCode
-./gradlew :app:assembleDebug -PsongbookTestVersion=38
+./gradlew :app:assembleDebug -PsongbookTestVersion=41
 ```
 
 Ключ подписи для обновления должен совпадать с ключом установленной версии, в том числе для debug. Секреты и ключи хранить вне Git.
+
+## В разработке · 1.5.0 · код 40
+
+Текст и аккорды переносятся с сохранением целых обозначений и исходных координат слов. Подсказки генерируются для гитары и укулеле. Выбранный вариант сохраняется в файле настроек песни. Приложение больше не создаёт и не синхронизирует папки старых схем.
 
 ## Songbook 1.4.7 · код 37
 

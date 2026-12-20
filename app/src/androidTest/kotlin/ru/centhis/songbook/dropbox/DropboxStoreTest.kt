@@ -30,10 +30,6 @@ class DropboxStoreTest {
             when {
                 route == "get_metadata" && argument.contains("\"/songs\"") ->
                     response(folder("songs", "/songs"))
-                route == "get_metadata" -> {
-                    assertTrue(argument.contains("\"/chords\"") || argument.contains("\"/ukuleleChords\""))
-                    missingFolder()
-                }
                 route == "list_folder" -> {
                     assertTrue(argument.contains("\"path\":\"/songs\""))
                     assertTrue(argument.contains("\"recursive\":true"))
@@ -48,7 +44,7 @@ class DropboxStoreTest {
         }
 
         assertEquals(listOf(file), transport.store().list())
-        assertEquals(listOf("get_metadata", "list_folder", "continue", "get_metadata", "get_metadata"), transport.calls)
+        assertEquals(listOf("get_metadata", "list_folder", "continue"), transport.calls)
     }
 
     @Test

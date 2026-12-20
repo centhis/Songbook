@@ -1,39 +1,33 @@
 package ru.centhis.songbook.activities
 
 import android.content.Intent
-import android.graphics.Bitmap
-import android.graphics.BitmapFactory
 import android.os.Bundle
 import android.util.Log
 import android.view.Menu
 import android.view.MenuItem
-import android.widget.ImageView
-import android.widget.LinearLayout
 import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.IntentCompat
-import androidx.core.view.isVisible
 import androidx.lifecycle.lifecycleScope
-import java.io.IOException
 import java.util.Locale
-import kotlin.math.roundToInt
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import ru.centhis.songbook.R
 import ru.centhis.songbook.data.Item
 import ru.centhis.songbook.data.LibraryFile
 import ru.centhis.songbook.data.SearchSongResult
 import ru.centhis.songbook.data.SettingsContract
+import ru.centhis.songbook.data.Song
 import ru.centhis.songbook.data.SongLibrary
+import ru.centhis.songbook.data.SongPreferences
 import ru.centhis.songbook.databinding.ActivityAddSongBinding
 import ru.centhis.songbook.parsing.AmDm
 import ru.centhis.songbook.parsing.FiveLadPage
-import ru.centhis.songbook.parsing.chordCacheFile
-import ru.centhis.songbook.parsing.downloadChord
+import ru.centhis.songbook.reader.renderSongText
+import ru.centhis.songbook.reader.showChords
+import ru.centhis.songbook.util.Instrument
 import ru.centhis.songbook.util.sendSongError
 
 class AddSongActivity : AppCompatActivity() {
@@ -42,6 +36,7 @@ class AddSongActivity : AppCompatActivity() {
     private lateinit var result: SearchSongResult
     private var loadJob: Job? = null
     private var saveJob: Job? = null
+    private val fingerings = mutableMapOf<String, String>()
     private var text: String? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -87,51 +82,12 @@ class AddSongActivity : AppCompatActivity() {
             }
 
             text = song.text
-            binding.testFind.text = song.text
-            if (song.chordsSrc.isNotEmpty()) try {
-                showChordImages(song.chordsSrc)
-            } catch (error: IOException) {
-                Log.e(TAG, "Cannot read chord cache", error)
+            val preview = Song(song.text?.lines() ?: return@launch)
+            binding.previewText.renderSongText(preview, 16, 0) {}
+            binding.chordsSV.showChords(preview, 0, Instrument.GUITAR, fingerings::get) { key, value ->
+                fingerings[key] = value
             }
         }
-    }
-
-    private suspend fun showChordImages(urls: List<String>) {
-        val directory = SongLibrary.from(this@AddSongActivity).chords
-        val (cached, missing) = withContext(Dispatchers.IO) {
-            urls.mapNotNull { url ->
-                try {
-                    url to chordCacheFile(url, directory)
-                } catch (error: IllegalArgumentException) {
-                    Log.e(TAG, "Invalid chord image path", error)
-                    null
-                }
-            }.partition { (_, file) -> file.exists() }
-        }
-        for ((_, file) in cached) showChordImage(decode(file))
-        for ((url, _) in missing.distinctBy { (_, file) -> file }) {
-            val file = try {
-                downloadChord(url, directory)
-            } catch (error: CancellationException) {
-                throw error
-            } catch (error: Exception) {
-                Log.e(TAG, "Couldn't download chord", error)
-                continue
-            }
-            showChordImage(decode(file))
-        }
-    }
-
-    private suspend fun decode(file: LibraryFile): Bitmap? =
-        withContext(Dispatchers.IO) { file.inputStream().use { BitmapFactory.decodeStream(it) } }
-
-    private fun showChordImage(bitmap: Bitmap?) {
-        if (bitmap == null) return
-        val imageView = ImageView(this)
-        val size = (60 * resources.displayMetrics.density).roundToInt()
-        binding.searchChordsLL.addView(imageView, LinearLayout.LayoutParams(size, size))
-        imageView.setImageBitmap(bitmap)
-        binding.chordsSV.isVisible = true
     }
 
     override fun onCreateOptionsMenu(menu: Menu): Boolean {
@@ -153,12 +109,16 @@ class AddSongActivity : AppCompatActivity() {
 
     private fun saveSong() {
         val selection = result
-        val contents = text.toString()
+        val contents = text ?: return
         saveJob = lifecycleScope.launch {
             try {
                 val directory = SongLibrary.from(this@AddSongActivity).importSong(
                     selection.artistName, selection.songName, contents
                 )
+                if (fingerings.isNotEmpty()) {
+                    val prefs = SongPreferences.load(directory)
+                    fingerings.forEach { (key, value) -> prefs.putString(key, value) }
+                }
                 showSavedDialog(selection, directory)
             } catch (error: CancellationException) {
                 throw error

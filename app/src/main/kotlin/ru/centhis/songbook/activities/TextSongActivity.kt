@@ -2,37 +2,33 @@ package ru.centhis.songbook.activities
 
 import android.content.Intent
 import android.content.SharedPreferences
-import android.graphics.BitmapFactory
 import android.os.Bundle
 import android.util.Log
 import android.view.Menu
 import android.view.MenuItem
 import android.view.WindowManager
-import android.widget.ImageView
-import android.widget.LinearLayout
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.IntentCompat
 import androidx.lifecycle.lifecycleScope
 import java.io.IOException
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import ru.centhis.songbook.R
 import ru.centhis.songbook.data.Item
-import ru.centhis.songbook.data.LibraryFile
 import ru.centhis.songbook.data.SettingsContract
 import ru.centhis.songbook.data.Song
 import ru.centhis.songbook.data.SongLibrary
 import ru.centhis.songbook.data.SongPreferences
 import ru.centhis.songbook.databinding.ActivityTextSongBinding
-import ru.centhis.songbook.parsing.downloadChord
 import ru.centhis.songbook.reader.SmartScroll
 import ru.centhis.songbook.reader.SongAutoScroll
 import ru.centhis.songbook.reader.SongPlayback
 import ru.centhis.songbook.reader.renderSongText
+import ru.centhis.songbook.reader.showChords
+import ru.centhis.songbook.util.Instrument
 
 class TextSongActivity : AppCompatActivity() {
     private lateinit var binding: ActivityTextSongBinding
@@ -105,8 +101,8 @@ class TextSongActivity : AppCompatActivity() {
                 setupPlayback(files["song.mp3"]?.uri)
                 val filename = if (ukulele) SettingsContract.UKULELE_TEXT_FILE else SettingsContract.GUITAR_TEXT_FILE
                 song = withContext(Dispatchers.IO) { files[filename]?.readSong() ?: throw IOException("Missing song") }
-                renderText()
                 renderDiagrams()
+                renderText()
             } catch (error: IOException) {
                 Log.e(TAG, "Cannot read song text", error)
                 android.widget.Toast.makeText(this@TextSongActivity, R.string.folder_error, android.widget.Toast.LENGTH_LONG).show()
@@ -205,8 +201,8 @@ class TextSongActivity : AppCompatActivity() {
         semitones = (semitones + change).coerceIn(SettingsContract.TRANSPOND_MIN, SettingsContract.TRANSPOND_MAX)
         songPreferences.putInt(SettingsContract.TRANSPOND_SONG, semitones)
         updateToneButtons()
-        renderText()
         renderDiagrams()
+        renderText()
     }
 
     private fun updateToneButtons() {
@@ -219,63 +215,25 @@ class TextSongActivity : AppCompatActivity() {
 
     private fun renderText() {
         val currentSong = song ?: return
-        binding.textSongLayout.renderSongText(currentSong.lines, fontSize, semitones) { rows ->
+        binding.textSongLayout.renderSongText(currentSong, fontSize, semitones) { rows ->
             smartScroll.bind(currentSong.lines, rows)
         }
     }
 
     private fun renderDiagrams() {
         diagramsJob?.cancel()
-        binding.textChordsSV.visibility = android.view.View.GONE
-        binding.textChordsLL.removeAllViews()
-        if (!preferences.getBoolean(SettingsContract.SHOW_CHORDS, false)) return
-        val chordNames = song?.chords(semitones) ?: return
-        val directory = if (ukulele) library.ukuleleChords else library.chords
-        val diagrams = chordNames.mapNotNull { chord ->
-            if ('/' in chord || '\\' in chord) return@mapNotNull null
-            val name = chord.replace('#', 'w')
-            directory.resolve(if (ukulele) "$name.png" else "${name}_0.gif")
+        if (!preferences.getBoolean(SettingsContract.SHOW_CHORDS, true)) {
+            binding.textChordsSV.visibility = android.view.View.GONE
+            binding.textChordsLL.removeAllViews()
+            return
         }
+        val currentSong = song ?: return
+        val instrument = if (ukulele) Instrument.UKULELE else Instrument.GUITAR
         diagramsJob = lifecycleScope.launch {
-            val (cached, missing) = try {
-                withContext(Dispatchers.IO) { diagrams.partition { it.isFile } }
-            } catch (error: IOException) {
-                Log.e(TAG, "Cannot read chord cache", error)
-                return@launch
-            }
-            for (file in cached) try {
-                showDiagram(file)
-            } catch (error: IOException) {
-                Log.e(TAG, "Cannot read chord diagram", error)
-            }
-            if (ukulele) {
-                for (file in missing) {
-                    try {
-                        showDiagram(downloadChord("https://ukula.ru/newchords/${file.name}", directory))
-                    } catch (cancelled: CancellationException) {
-                        throw cancelled
-                    } catch (error: Exception) {
-                        Log.e(TAG, "Can't load ukulele diagram", error)
-                    }
-                }
-            }
+            binding.textChordsSV.showChords(
+                currentSong, semitones, instrument, songPreferences::getString, songPreferences::putString,
+            )
         }
-    }
-
-    private suspend fun showDiagram(file: LibraryFile) {
-        val bitmap = withContext(Dispatchers.IO) { file.inputStream().use { BitmapFactory.decodeStream(it) } } ?: return
-        val size = resources.getDimensionPixelSize(R.dimen.reader_diagram_size)
-        val inset = resources.getDimensionPixelSize(R.dimen.reader_diagram_inset)
-        val chord = file.name.substringBeforeLast('.').removeSuffix("_0").replace('w', '#')
-        val diagram = ImageView(this).apply {
-            layoutParams = LinearLayout.LayoutParams(size, size).apply { setMargins(inset, 0, inset, 0) }
-            setBackgroundResource(R.drawable.reader_diagram_background)
-            setPadding(inset, inset, inset, inset)
-            contentDescription = getString(R.string.reader_chord_diagram, chord)
-            setImageBitmap(bitmap)
-        }
-        binding.textChordsLL.addView(diagram)
-        binding.textChordsSV.visibility = android.view.View.VISIBLE
     }
 
     private fun edit(version: String) {

@@ -22,23 +22,18 @@ class SongPageParserTest {
     }
 
     @Test
-    fun amDmSongPreservesChordSpacingAndResolvesImageLinks() {
+    fun amDmSongPreservesChordSpacing() {
         val html = Jsoup.parse(fixture("amdm-song.html"), "https://amdm.ru/akkordi/kino/123/")
         val song = SongPageParser.amDmSong(html)
         assertEquals("Am      C\n  Слова & аккорды\n", song.text)
-        assertEquals(
-            listOf("https://amdm.ru/chords/Am.gif", "https://cdn.amdm.ru/chords/C.gif"),
-            song.chordsSrc,
-        )
     }
 
     @Test
-    fun amDmEmptyPageHasNoResultsTextOrChordImages() {
+    fun amDmEmptyPageHasNoResultsText() {
         val html = Jsoup.parse("<main>Нет результатов</main>")
         assertTrue(SongPageParser.amDmSearch(html).isEmpty())
         val song = SongPageParser.amDmSong(html)
         assertNull(song.text)
-        assertTrue(song.chordsSrc.isEmpty())
     }
 
     @Test

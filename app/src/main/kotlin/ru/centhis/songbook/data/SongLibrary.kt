@@ -12,9 +12,6 @@ class SongLibrary internal constructor(val root: LibraryFile) {
     }
 
     val songs = root.resolve("songs")
-    val chords = root.resolve("chords")
-    val ukuleleChords = root.resolve("ukuleleChords")
-    private val folders = listOf(songs, chords, ukuleleChords)
 
     fun file(item: Item): LibraryFile {
         val prefix = songs.path + "/"
@@ -25,18 +22,16 @@ class SongLibrary internal constructor(val root: LibraryFile) {
     fun managedFile(relative: String): LibraryFile? {
         val parts = relative.split('/')
         if (parts.size < 2 || parts.any { it.isBlank() || it == "." || it == ".." }) return null
-        if (folders.none { it.name == parts.first() }) return null
+        if (parts.first() != songs.name) return null
         return root.descendant(relative)
     }
 
-    fun files() = folders.asSequence().flatMap { it.files() }
+    fun files() = songs.files()
     fun relative(file: LibraryFile) = file.path.removePrefix(root.path + "/")
 
     internal fun prepare() {
-        for (folder in folders) {
-            folder.mkdirs()
-            folder.children()
-        }
+        songs.mkdirs()
+        songs.children()
         val probe = songs.resolve("songbook-${java.util.UUID.randomUUID()}.tmp")
         probe.write(replace = false) { }
         probe.delete()

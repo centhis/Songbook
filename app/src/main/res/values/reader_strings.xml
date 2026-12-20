@@ -8,5 +8,8 @@
     <string name="reader_tone_shift">Сдвиг в полутонах %1$+d</string>
     <string name="reader_text_smaller">Уменьшить размер текста</string>
     <string name="reader_text_larger">Увеличить размер текста</string>
-    <string name="reader_chord_diagram">Схема аккорда %1$s</string>
+    <string name="reader_chord_diagram">Схема аккорда %1$s, %2$s</string>
+    <string name="reader_chord_selected">Выбрано</string>
+    <string name="reader_choose_chord">Аппликатуры %1$s</string>
+    <string name="reader_no_chord">Нет схемы</string>
 </resources>

@@ -71,21 +71,19 @@ class DriveStoreTest {
     }
 
     @Test
-    fun listsThreeLibrariesAndThreeNestedFoldersInFourRequestsInsteadOfTen() {
+    fun listsOnlySongsAndBatchesNestedFolders() {
         val fake = FakeDrive()
         val drive = fake.store()
-        val chords = folder("chords-id", "chords", "songbook-id")
-        val ukulele = folder("ukulele-id", "ukuleleChords", "songbook-id")
         val nested = listOf(
             folder("artist-id", "Artist", "songs-id"),
-            folder("guitar-id", "Guitar", "chords-id"),
-            folder("uke-id", "Uke", "ukulele-id"),
+            folder("guitar-id", "Guitar", "songs-id"),
+            folder("uke-id", "Uke", "songs-id"),
         )
-        val firstLevel = parentBatch("songs-id", "chords-id", "ukulele-id")
+        val firstLevel = children("songs-id")
         val secondLevel = parentBatch("artist-id", "guitar-id", "uke-id")
         fake.route = { request ->
             when (request.url.queryParameter("q")) {
-                libraries -> page(songs(), chords, ukulele)
+                libraries -> page(songs())
                 firstLevel -> page(*nested.toTypedArray())
                 secondLevel -> page(blob().put("parents", JSONArray().put("artist-id")))
                 else -> null
@@ -392,7 +390,7 @@ class DriveStoreTest {
             request.url.encodedPath == "/drive/v3/files" && request.method == "GET" ->
                 when (val query = request.url.queryParameter("q")) {
                     children("root-id", "Songbook") -> page(songbook())
-                    children("songbook-id", "songs"), libraries -> page(songs())
+                    libraries -> page(songs())
                     children("songs-id", "track.txt") -> page(blob())
                     else -> error("Unexpected Google Drive query $query")
                 }
@@ -405,8 +403,7 @@ class DriveStoreTest {
         val hash = contents.toByteString().md5().hex()
         val timestamp = Instant.parse("2026-12-16T14:00:00Z")
         val track = RemoteFile("songs/track.txt", "track-id", "1", timestamp.toEpochMilli(), 3, hash)
-        val libraries = "'songbook-id' in parents and trashed = false and " +
-            "(name = 'songs' or name = 'chords' or name = 'ukuleleChords')"
+        val libraries = children("songbook-id", "songs")
 
         fun children(parent: String, name: String? = null) = "'$parent' in parents and trashed = false" +
             if (name == null) "" else " and name = '$name'"

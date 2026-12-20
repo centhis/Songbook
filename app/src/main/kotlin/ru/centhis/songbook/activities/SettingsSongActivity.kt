@@ -65,7 +65,7 @@ class SettingsSongActivity : AppCompatActivity() {
             SettingsContract.TRANSPOND_SONG, songPreferences.getInt(SettingsContract.TRANSPOND_SONG, 0),
             SettingsContract.TRANSPOND_MIN, SettingsContract.TRANSPOND_MAX,
         )
-        binding.showChordSwitch.isChecked = preferences.getBoolean(SettingsContract.SHOW_CHORDS, false)
+        binding.showChordSwitch.isChecked = preferences.getBoolean(SettingsContract.SHOW_CHORDS, true)
         binding.showChordSwitch.setOnCheckedChangeListener { _, checked ->
             preferences.edit().putBoolean(SettingsContract.SHOW_CHORDS, checked).apply()
         }

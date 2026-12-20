@@ -29,6 +29,17 @@ class LibrarySyncTest {
     private fun sync(decide: (Conflict) -> Choice = { error("Unexpected conflict $it") }) =
         runBlocking { LibrarySync(library, cloud, history).run { decide(it) } }
 
+    @Test fun retiredDiagramHistoryNeverDeletesOrUploadsFiles() {
+        write("Am", 1000)
+        val legacy = temp.newFolder("chords").resolve("C.gif")
+        legacy.writeText("cached")
+        history.common[key("chords/c.gif")] = "old"
+        assertEquals(SyncReport(1, 0, 0, 0), sync())
+        assertEquals("cached", legacy.readText())
+        assertEquals(setOf(path), cloud.contents.keys)
+        assertEquals(setOf(key(path.lowercase())), history.common.keys)
+    }
+
     @Test fun sameLengthEditsAndRepeatedSync() {
         write("Am", 1000)
         cloud.put(path, "Dm", 2000)
@@ -45,15 +56,15 @@ class LibrarySyncTest {
 
     @Test fun firstSyncMergesThenPropagatesDeletionBothWays() {
         write("Am", 1000)
-        val chord = "chords/Am.gif"
-        cloud.put(chord, "diagram", 2000)
+        val recording = "songs/Artist/Title/song.mp3"
+        cloud.put(recording, "recording", 2000)
         assertEquals(SyncReport(1, 1, 0, 0), sync())
         assertTrue(local.delete())
-        cloud.contents.remove(chord)
+        cloud.contents.remove(recording)
         assertEquals(2, sync().deleted)
         assertTrue(cloud.contents.isEmpty())
-        assertFalse(temp.root.resolve(chord).exists())
-        assertTrue(library.chords.isDirectory)
+        assertFalse(temp.root.resolve(recording).exists())
+        assertTrue(library.songs.isDirectory)
         cloud.put(path, "new", 2000)
         assertEquals(1, sync().downloaded)
         cloud.contents.clear()
@@ -181,7 +192,7 @@ class LibrarySyncTest {
     @Test fun progressTracksEveryPathIncludingUnchangedAndSkippedFiles() {
         write("Am", 1000)
         cloud.put(path, "Dm", 1000)
-        cloud.put("chords/Am.gif", "diagram", 2000)
+        cloud.put("songs/Am.gif", "diagram", 2000)
         val events = mutableListOf<SyncProgress>()
         fun exchange() = runBlocking {
             LibrarySync(library, cloud, history, events::add).run { Choice.SKIP }
@@ -189,7 +200,7 @@ class LibrarySyncTest {
         assertEquals(SyncReport(0, 1, 0, 1), exchange())
         assertEquals(listOf(SyncStage.LOCAL_LIST, SyncStage.CLOUD_LIST, SyncStage.CHECK,
             SyncStage.CHECK, SyncStage.DOWNLOAD, SyncStage.SAVING), events.map { it.stage })
-        assertEquals(SyncProgress(SyncStage.DOWNLOAD, 1, 2, "chords/Am.gif"), events[4])
+        assertEquals(SyncProgress(SyncStage.DOWNLOAD, 1, 2, "songs/Am.gif"), events[4])
         assertEquals(SyncProgress(SyncStage.SAVING, 2, 2), events.last())
         events.clear()
         exchange()
@@ -237,7 +248,7 @@ class LibrarySyncTest {
         cloud.put(first, "A", 1000)
         sync()
         cloud.put(second, "B", 2000)
-        cloud.put("chords/C.gif", "diagram", 3000)
+        cloud.put("songs/C.gif", "diagram", 3000)
         val report = sync()
         assertEquals(2, report.skipped)
         assertEquals(setOf(first, second), report.blocked.toSet())
@@ -249,8 +260,8 @@ class LibrarySyncTest {
     }
 
     @Test fun existingUnrelatedUnderscoreFileIsNeverOverwritten() {
-        val original = "chords/A?.gif"
-        val existing = temp.root.resolve("chords/A_.gif")
+        val original = "songs/A?.gif"
+        val existing = temp.root.resolve("songs/A_.gif")
         requireNotNull(existing.parentFile).mkdirs()
         existing.writeText("local")
         cloud.put(original, "remote", existing.lastModified() + 10000)
@@ -312,12 +323,12 @@ class LibrarySyncTest {
     }
 
     @Test fun conflictsWaitForInFlightTransfers() {
-        cloud.put("chords/A.gif", "A", 1000)
-        cloud.put("chords/B.gif", "B", 1000)
+        cloud.put("songs/A.gif", "A", 1000)
+        cloud.put("songs/B.gif", "B", 1000)
         sync()
-        cloud.contents.remove("chords/B.gif")
-        temp.root.resolve("chords/B.gif").writeText("new")
-        cloud.put("chords/A.gif", "updated", 2000)
+        cloud.contents.remove("songs/B.gif")
+        temp.root.resolve("songs/B.gif").writeText("new")
+        cloud.put("songs/A.gif", "updated", 2000)
         val inFlight = java.util.concurrent.atomic.AtomicBoolean()
         val delayed = object : CloudStore by cloud {
             override fun download(file: RemoteFile, output: OutputStream) {

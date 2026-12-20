@@ -27,14 +27,13 @@ import ru.centhis.songbook.data.SongPreferences
 import ru.centhis.songbook.data.defaultInstrument
 import ru.centhis.songbook.databinding.ActivityAddSongBinding
 import ru.centhis.songbook.parsing.AmDm
-import ru.centhis.songbook.parsing.FiveLadPage
+import ru.centhis.songbook.parsing.FiveLad
 import ru.centhis.songbook.reader.renderSongText
 import ru.centhis.songbook.reader.showChords
 import ru.centhis.songbook.util.sendSongError
 
 class AddSongActivity : AppCompatActivity() {
     private lateinit var binding: ActivityAddSongBinding
-    private lateinit var fiveLadPage: FiveLadPage
     private lateinit var result: SearchSongResult
     private var loadJob: Job? = null
     private var saveJob: Job? = null
@@ -47,7 +46,6 @@ class AddSongActivity : AppCompatActivity() {
         binding = ActivityAddSongBinding.inflate(layoutInflater)
         setContentView(binding.root)
         supportActionBar?.setDisplayHomeAsUpEnabled(true)
-        fiveLadPage = FiveLadPage(binding.addWv)
 
         val selected = IntentCompat.getSerializableExtra(intent, "item", SearchSongResult::class.java)
         if (selected == null) {
@@ -62,13 +60,13 @@ class AddSongActivity : AppCompatActivity() {
     private fun loadSong() {
         val url = result.href
         val address = url.lowercase(Locale.ROOT)
-        val isFiveLad = "5lad.ru" in address
+        val isFiveLad = url.startsWith(FiveLad.CATALOG)
         loadJob = lifecycleScope.launch {
             val dialog = showLoadingDialog()
             val song = try {
                 when {
+                    isFiveLad -> FiveLad.song(url)
                     "amdm.ru" in address -> AmDm.song(url)
-                    isFiveLad -> fiveLadPage.song(url)
                     else -> return@launch
                 }
             } catch (error: CancellationException) {
@@ -76,7 +74,8 @@ class AddSongActivity : AppCompatActivity() {
             } catch (error: Exception) {
                 Log.e(TAG, "onError: ", error)
                 if (isFiveLad) {
-                    Toast.makeText(this@AddSongActivity, "Something wrong with html request", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(this@AddSongActivity, R.string.five_lad_song_error, Toast.LENGTH_LONG).show()
+                    finish()
                 }
                 return@launch
             } finally {
@@ -149,7 +148,6 @@ class AddSongActivity : AppCompatActivity() {
 
     override fun onDestroy() {
         loadJob?.cancel()
-        if (::fiveLadPage.isInitialized) fiveLadPage.close()
         super.onDestroy()
     }
 

@@ -2,10 +2,7 @@
 
 package ru.centhis.songbook.sync
 
-// ExternalStorageProvider substitutes underscores in FAT-incompatible names.
-// Keep the original metadata for every operation against the provider.
-private val invalidCharacters = Regex("""[\x00-\x1f\x7f"*:<>?\\|]""")
-internal fun phonePath(path: String) = invalidCharacters.replace(path, "_")
+import ru.centhis.songbook.data.phonePath
 
 internal class CloudPaths(
     files: Collection<RemoteFile>,

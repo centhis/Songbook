@@ -39,13 +39,16 @@ class SongPageParserTest {
     }
 
     @Test
-    fun fiveLadCatalogKeepsArtistsSeparateFromNestedSongs() {
+    fun fiveLadCatalogKeepsOnlyDistinctLocalArtists() {
         assertEquals(
             listOf(
-                SearchSongResult("", "Кино", "https://www.5lad.ru/akkordy/kino"),
-                SearchSongResult("", "Чайф", "https://www.5lad.ru/akkordy/chaif"),
+                SearchSongResult("", "Кино (В. Цой)", "https://5lad.info/akkordy/kino/"),
+                SearchSongResult("", "Чайф", "https://5lad.info/akkordy/chaif/"),
             ),
-            SongPageParser.fiveLadCatalog(fixture("fivelad-artists.html"), artistPage = false),
+            SongPageParser.fiveLadCatalog(
+                Jsoup.parse(fixture("fivelad-artists.html"), "https://5lad.info/akkordy/"),
+                artistPage = false,
+            ),
         )
     }
 
@@ -53,23 +56,30 @@ class SongPageParserTest {
     fun fiveLadArtistPageStartsWithTheParentRow() {
         assertEquals(
             listOf(
-                SearchSongResult("", "...", "https://www.5lad.ru"),
-                SearchSongResult("", "Звезда", "https://www.5lad.ru/akkordy/kino/zvezda"),
-                SearchSongResult("", "Кукушка", "https://www.5lad.ru/akkordy/kino/kukushka"),
+                SearchSongResult("", "...", "https://5lad.info/akkordy/"),
+                SearchSongResult("", "Звезда", "https://5lad.info/akkordy/kino/zvezda"),
+                SearchSongResult("", "Кукушка", "https://5lad.info/akkordy/kino/kukushka"),
             ),
-            SongPageParser.fiveLadCatalog(fixture("fivelad-artist.html"), artistPage = true),
+            SongPageParser.fiveLadCatalog(
+                Jsoup.parse(fixture("fivelad-artist.html"), "https://5lad.info/akkordy/kino/"),
+                artistPage = true,
+            ),
         )
-        assertEquals(
-            listOf(SearchSongResult("", "...", "https://www.5lad.ru")),
-            SongPageParser.fiveLadCatalog("", artistPage = true),
-        )
+    }
+
+    @Test fun fiveLadRejectsUnexpectedMarkupInsteadOfImportingAnErrorPage() {
+        val page = Jsoup.parse("<h1>Нет данных</h1><pre>Посторонний текст</pre>", "https://5lad.info/akkordy/")
+        assertTrue(SongPageParser.fiveLadCatalog(page, artistPage = false).isEmpty())
+        assertTrue(SongPageParser.fiveLadCatalog(page, artistPage = true).isEmpty())
+        assertNull(SongPageParser.fiveLadSong(page).text)
+        assertNull(SongPageParser.fiveLadSong(Jsoup.parse("<div class=textofsong><pre> </pre></div>")).text)
     }
 
     @Test
     fun fiveLadSongPreservesLineBreaksAndChordSpacing() {
         assertEquals(
             "Am   G\nПесня \"Кино\"\n  F    E\n\n",
-            SongPageParser.fiveLadSong(fixture("fivelad-song.html")).text,
+            SongPageParser.fiveLadSong(Jsoup.parse(fixture("fivelad-song.html"))).text,
         )
     }
 

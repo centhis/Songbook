@@ -69,6 +69,16 @@ class SongLibraryTest {
             .exceptionOrNull() is IllegalArgumentException)
     }
 
+    @Test fun importSupportsPunctuationWithoutOverwritingAnotherSongOnNameCollision() = runBlocking {
+        val selected = library(temp.root)
+        val directory = selected.importSong("Группа?", "Песня: часть 1", "Am    Dm")
+        assertEquals("songs/Группа_/Песня_ часть 1", selected.relative(directory))
+        val file = directory.resolve("text.txt")
+        assertEquals("Am    Dm\n", file.readText())
+        assertTrue(runCatching { selected.importSong("Группа*", "Песня? часть 1", "Другой текст") }.isFailure)
+        assertEquals("Am    Dm\n", file.readText())
+    }
+
     @Test fun prepareUsesOnlySelectedLibraryAndPreservesExistingFiles() = runBlocking {
         val other = library(temp.newFolder("other"))
         val target = library(temp.newFolder("selected"))

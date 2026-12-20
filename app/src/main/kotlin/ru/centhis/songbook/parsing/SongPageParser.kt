@@ -2,14 +2,11 @@
 
 package ru.centhis.songbook.parsing
 
-import org.jsoup.Jsoup
 import org.jsoup.nodes.Document
 import ru.centhis.songbook.data.ParsedSong
 import ru.centhis.songbook.data.SearchSongResult
 
 internal object SongPageParser {
-    const val FIVE_LAD_ROOT = "https://www.5lad.ru"
-
     fun amDmSearch(document: Document): List<SearchSongResult> =
         document.select("td.artist_name").map { row ->
             val artist = row.child(0)
@@ -21,15 +18,24 @@ internal object SongPageParser {
         text = document.selectFirst("div.b-podbor__text")?.wholeText(),
     )
 
-    fun fiveLadCatalog(html: String, artistPage: Boolean): List<SearchSongResult> = buildList {
-        if (artistPage) add(SearchSongResult("", "...", FIVE_LAD_ROOT))
-        val selector = if (artistPage) "li.level2" else "li.level1"
-        for (row in Jsoup.parse(html).select(selector)) {
-            val link = row.child(0)
-            add(SearchSongResult("", link.child(0).text(), FIVE_LAD_ROOT + link.attr("href")))
-        }
+    fun fiveLadCatalog(document: Document, artistPage: Boolean): List<SearchSongResult> {
+        val selector = if (artistPage) "li.level2 > a[href]" else ".artists-list-wrapper li > a[href]"
+        val parent = if (artistPage) document.location().trimEnd('/') + "/" else FiveLad.CATALOG
+        val items = document.select(selector).mapNotNull { link ->
+            // Only direct children belong here. The index also links to another site's catalog.
+            val href = link.absUrl("href").substringBefore('#').substringBefore('?')
+            if (!href.startsWith(FiveLad.CATALOG) || !href.startsWith(parent)) return@mapNotNull null
+            val slug = href.removePrefix(parent).removeSuffix("/")
+            val name = link.text()
+            if (slug.isBlank() || '/' in slug || name.isBlank()) return@mapNotNull null
+            SearchSongResult("", name, href)
+        }.distinctBy { it.href }
+
+        if (!artistPage || items.isEmpty()) return items
+        return listOf(SearchSongResult("", "...", FiveLad.CATALOG)) + items
     }
 
-    fun fiveLadSong(html: String): ParsedSong =
-        ParsedSong(Jsoup.parse(html).firstElementChild()?.wholeText())
+    fun fiveLadSong(document: Document): ParsedSong = ParsedSong(
+        document.selectFirst(".textofsong pre")?.wholeText()?.replace('\u00a0', ' ')?.takeIf { it.isNotBlank() }
+    )
 }

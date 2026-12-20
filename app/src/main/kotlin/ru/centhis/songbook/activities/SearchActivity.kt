@@ -7,6 +7,7 @@ import android.os.Bundle
 import android.util.Log
 import android.view.MenuItem
 import android.widget.Toast
+import androidx.activity.OnBackPressedCallback
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.isGone
 import androidx.core.widget.doAfterTextChanged
@@ -20,18 +21,27 @@ import ru.centhis.songbook.search.SearchSongResultAdapter
 import ru.centhis.songbook.data.SettingsContract
 import ru.centhis.songbook.databinding.ActivitySearchBinding
 import ru.centhis.songbook.parsing.AmDm
-import ru.centhis.songbook.parsing.FiveLadPage
-import ru.centhis.songbook.parsing.SongPageParser
+import ru.centhis.songbook.parsing.FiveLad
 import java.util.Locale
 
 class SearchActivity : AppCompatActivity() {
     private lateinit var binding: ActivitySearchBinding
-    private lateinit var fiveLadPage: FiveLadPage
     private lateinit var resultsAdapter: SearchSongResultAdapter
     private var searchJob: Job? = null
     private var results = emptyList<SearchSongResult>()
     private var isFiveLad = false
     private var artistName: String? = null
+    private var artists = emptyList<SearchSongResult>()
+    private val backToArtists = object : OnBackPressedCallback(false) {
+        override fun handleOnBackPressed() {
+            isEnabled = false
+            artistName = null
+            setTitle(R.string.find_5lad)
+            results = artists
+            binding.searchET.text.clear()
+            showResults()
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -40,15 +50,16 @@ class SearchActivity : AppCompatActivity() {
         setContentView(binding.root)
         supportActionBar?.setDisplayHomeAsUpEnabled(true)
 
-        fiveLadPage = FiveLadPage(binding.searchWV)
         resultsAdapter = SearchSongResultAdapter(::openResult)
         binding.searchList.adapter = resultsAdapter
         isFiveLad = intent.getStringExtra(SettingsContract.SONG_SEARCH_SITE) == SettingsContract.FIND_5LAD
         if (isFiveLad) {
             setTitle(R.string.find_5lad)
-            binding.searchBTN.isGone = true
+            onBackPressedDispatcher.addCallback(this, backToArtists)
+            binding.searchBTN.setText(R.string.five_lad_retry)
+            binding.searchBTN.setOnClickListener { loadArtists() }
             binding.searchET.doAfterTextChanged { showResults() }
-            loadCatalog(SongPageParser.FIVE_LAD_ROOT, artist = null)
+            loadArtists()
         } else {
             setTitle(R.string.find_AmDm)
             binding.searchBTN.setOnClickListener {
@@ -63,8 +74,15 @@ class SearchActivity : AppCompatActivity() {
         val artist = artistName
         when {
             !isFiveLad -> openSong(result)
-            artist == null -> loadCatalog(result.href, result.songName)
-            result.songName == "..." -> loadCatalog(result.href, artist = null, returning = true)
+            artist == null -> search {
+                val songs = FiveLad.catalog(result.href)
+                artistName = result.songName
+                title = result.songName
+                backToArtists.isEnabled = true
+                binding.searchET.text.clear()
+                songs
+            }
+            result.href == FiveLad.CATALOG -> backToArtists.handleOnBackPressed()
             else -> openSong(result.copy(artistName = artist))
         }
     }
@@ -73,13 +91,10 @@ class SearchActivity : AppCompatActivity() {
         startActivity(Intent(this, AddSongActivity::class.java).putExtra("item", result))
     }
 
-    private fun loadCatalog(url: String, artist: String?, returning: Boolean = false) {
+    private fun loadArtists() {
+        binding.searchBTN.isGone = true
         search {
-            val catalog = fiveLadPage.catalog(url, artistPage = artist != null)
-            artistName = artist
-            title = artist ?: getString(if (returning) R.string.find_AmDm else R.string.find_5lad)
-            if (artist != null || returning) binding.searchET.text.clear()
-            catalog
+            FiveLad.catalog().also { artists = it }
         }
     }
 
@@ -95,7 +110,8 @@ class SearchActivity : AppCompatActivity() {
             } catch (error: Exception) {
                 Log.e(TAG, "onError: ", error)
                 if (isFiveLad) {
-                    Toast.makeText(this@SearchActivity, "Something wrong with http answer", Toast.LENGTH_SHORT).show()
+                    binding.searchBTN.isGone = artists.isNotEmpty()
+                    Toast.makeText(this@SearchActivity, R.string.five_lad_catalog_error, Toast.LENGTH_LONG).show()
                 }
             } finally {
                 dialog.dismiss()
@@ -115,13 +131,12 @@ class SearchActivity : AppCompatActivity() {
 
     override fun onOptionsItemSelected(item: MenuItem): Boolean {
         if (item.itemId != android.R.id.home) return super.onOptionsItemSelected(item)
-        finish()
+        onBackPressedDispatcher.onBackPressed()
         return true
     }
 
     override fun onDestroy() {
         searchJob?.cancel()
-        if (::fiveLadPage.isInitialized) fiveLadPage.close()
         super.onDestroy()
     }
 

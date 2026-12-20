@@ -6,6 +6,10 @@ import android.net.Uri
 import java.io.InputStream
 import java.io.OutputStream
 
+// ExternalStorageProvider substitutes underscores in FAT-incompatible names.
+private val invalidCharacters = Regex("""[\x00-\x1f\x7f"*:<>?\\|]""")
+internal fun phonePath(path: String) = invalidCharacters.replace(path, "_")
+
 /** A path within one library. All I/O, including metadata queries, runs on a worker thread. */
 abstract class LibraryFile(val path: String, val name: String) {
     abstract val parentFile: LibraryFile?
@@ -33,7 +37,7 @@ abstract class LibraryFile(val path: String, val name: String) {
     fun exists() = isFile || isDirectory
     fun readSong() = inputStream().use(Song::read)
     fun readText() = inputStream().bufferedReader().use { it.readText() }
-    fun writeText(text: String) = write { it.write(text.encodeToByteArray()) }
+    fun writeText(text: String, replace: Boolean = true) = write(replace) { it.write(text.encodeToByteArray()) }
     fun files(): Sequence<LibraryFile> = sequence {
         for (file in children()) {
             if (file.isDirectory) yieldAll(file.files()) else if (file.isFile) yield(file)

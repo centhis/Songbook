@@ -38,10 +38,4 @@
             android:layout_height="match_parent"
             android:orientation="horizontal" />
     </HorizontalScrollView>
-
-    <WebView
-        android:id="@+id/addWv"
-        android:layout_width="0dp"
-        android:layout_height="0dp"
-        android:importantForAccessibility="noHideDescendants" />
 </LinearLayout>

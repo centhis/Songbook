@@ -83,9 +83,14 @@ class SongLibrary internal constructor(val root: LibraryFile) {
 
     suspend fun importSong(artist: String, title: String, contents: String): LibraryFile =
         withContext(libraryWrites) {
-            val directory = songs.resolve(artist.replace("/", "")).resolve(title.replace("/", ""))
+            val artistFolder = phonePath(artist.replace("/", ""))
+            val titleFolder = phonePath(title.replace("/", ""))
+            val directory = songs.resolve(artistFolder).resolve(titleFolder)
             directory.mkdirs()
-            directory.resolve(SettingsContract.GUITAR_TEXT_FILE).writeText("$contents\n")
+            // Sanitized names can collide with an unrelated song already on the phone.
+            directory.resolve(SettingsContract.GUITAR_TEXT_FILE).writeText(
+                "$contents\n", replace = artistFolder == artist && titleFolder == title
+            )
             directory
         }
 

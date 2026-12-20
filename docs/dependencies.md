@@ -20,4 +20,4 @@ Android-модуль использует [встроенную поддержк
 ./gradlew :app:dependencyInsight --configuration debugRuntimeClasspath --dependency okhttp
 ```
 
-Локальные JAR Selenium и неиспользуемые Retrofit и конвертеры исключены. Результаты WebView возвращаются через callback evaluateJavascript. При targetSdk 37 отдельно проверяйте системные отступы и навигацию на новых версиях Android. Стенд с API 31 покрывает нижнюю границу.
+Локальные JAR Selenium и неиспользуемые Retrofit и конвертеры исключены. Для импорта с AmDm и 5lad.info используется jsoup. Скрытые WebView и выполнение JavaScript для этого не нужны. При targetSdk 37 отдельно проверяйте системные отступы и навигацию на новых версиях Android. Стенд с API 31 покрывает нижнюю границу.

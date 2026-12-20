@@ -11,7 +11,10 @@
     <string name="cancel">Отмена</string>
     <string name="tone">Тональность</string>
     <string name="find_AmDm">Найти на AmDm.ru</string>
-    <string name="find_5lad">Найти на 5lad.ru</string>
+    <string name="find_5lad">Найти на 5lad.info</string>
+    <string name="five_lad_retry">Повторить</string>
+    <string name="five_lad_catalog_error">Не удалось загрузить список с 5lad.info. Попробуйте ещё раз.</string>
+    <string name="five_lad_song_error">Не удалось загрузить текст с аккордами с 5lad.info.</string>
     <string name="find">Поиск</string>
     <string name="search_name">Название</string>
     <string name="add_song_amdm">Добавить песню</string>

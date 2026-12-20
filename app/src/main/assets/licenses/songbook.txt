@@ -1,0 +1,14 @@
+Songbook
+Copyright (C) 2022-2026 Sergey Papulov
+
+The original Songbook software is licensed under the GNU General Public
+License, version 3 only (GPL-3.0-only). You may redistribute and modify
+it under that license. See LICENSE and the additional permission under
+section 7 in GOOGLE-PLAY-SERVICES-EXCEPTION.txt in this directory.
+
+Songbook is distributed without any warranty, including the implied
+warranties of merchantability and fitness for a particular purpose.
+
+Source repository: https://github.com/centhis/Songbook
+Use the source revision supplied with the particular distribution.
+Third-party software, models and user content retain their own terms.

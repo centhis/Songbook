@@ -1,3 +1,5 @@
+# Songbook (C) 2022-2026 Sergey Papulov. GPL-3.0-only with additional permission in GOOGLE-PLAY-SERVICES-EXCEPTION.txt.
+
 """Replay one local PCM16 WAV on the paired test Android. No microphone or cloud access."""
 import argparse
 import os

@@ -1,3 +1,5 @@
+# Songbook (C) 2022-2026 Sergey Papulov. GPL-3.0-only with additional permission in GOOGLE-PLAY-SERVICES-EXCEPTION.txt.
+
 """Prepare an isolated comparison test. No historical algorithm is shipped in Songbook."""
 from pathlib import Path
 import subprocess

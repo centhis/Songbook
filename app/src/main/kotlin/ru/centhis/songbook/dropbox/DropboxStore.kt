@@ -1,3 +1,5 @@
+// Songbook (C) 2022-2026 Sergey Papulov. GPL-3.0-only with additional permission in GOOGLE-PLAY-SERVICES-EXCEPTION.txt.
+
 package ru.centhis.songbook.dropbox
 
 import com.dropbox.core.v2.DbxClientV2

@@ -1,0 +1,21 @@
+Songbook
+Copyright (C) 2022-2026 Sergey Papulov
+
+Additional permission under GNU GPL version 3, section 7
+
+For the Songbook code covered by this permission, the copyright holder
+permits you to link or combine it with the Google Play services Android
+client library com.google.android.gms:play-services-auth and the Google
+Play services client libraries in the com.google.android.gms group that
+it requires for Google Drive authorization, and to convey the resulting
+work.
+
+You may omit the source of those Google-supplied libraries from the
+Corresponding Source to the extent that you do not have permission to
+distribute their source. The libraries remain subject to their own terms.
+
+All other requirements of GNU GPL version 3 continue to apply. In
+particular, the Corresponding Source must still include the Songbook
+code that calls these libraries and any modifications to that code.
+This permission does not extend to other proprietary libraries or to
+independent proprietary additions to Songbook.

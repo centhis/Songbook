@@ -1,3 +1,5 @@
+// Songbook (C) 2022-2026 Sergey Papulov. GPL-3.0-only with additional permission in GOOGLE-PLAY-SERVICES-EXCEPTION.txt.
+
 import java.io.OutputStream
 import java.io.RandomAccessFile
 import java.net.URI
@@ -6,9 +8,33 @@ import java.nio.file.StandardCopyOption
 import java.security.DigestInputStream
 import java.security.MessageDigest
 import java.util.HexFormat
+import java.util.zip.ZipFile
+import org.gradle.api.artifacts.component.ModuleComponentIdentifier
 
 plugins {
     id("com.android.application")
+}
+
+// Package the repository terms verbatim and keep LiteRT notices in sync with the actual AAR.
+abstract class PrepareLicenses : DefaultTask() {
+    @get:InputFiles @get:PathSensitive(PathSensitivity.NAME_ONLY)
+    abstract val terms: ConfigurableFileCollection
+    @get:InputFile @get:PathSensitive(PathSensitivity.NONE)
+    abstract val liteRt: RegularFileProperty
+    @get:OutputDirectory abstract val assets: DirectoryProperty
+
+    @TaskAction fun prepare() {
+        val directory = assets.get().asFile.resolve("licenses").apply { mkdirs() }
+        for (file in terms) file.copyTo(directory.resolve(file.name), overwrite = true)
+        ZipFile(liteRt.get().asFile).use { aar ->
+            for (name in listOf("LICENSE", "THIRD_PARTY_NOTICE.txt")) {
+                val entry = checkNotNull(aar.getEntry(name)) { "Missing LiteRT $name" }
+                aar.getInputStream(entry).use { input ->
+                    directory.resolve("LiteRT-$name").outputStream().use { input.copyTo(it) }
+                }
+            }
+        }
+    }
 }
 
 abstract class PrepareSpeechModels : DefaultTask() {
@@ -111,9 +137,6 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
         isCoreLibraryDesugaringEnabled = true
     }
-    packaging.resources.excludes += setOf(
-        "META-INF/LICENSE", "META-INF/LICENSE.txt", "META-INF/NOTICE", "META-INF/NOTICE.txt"
-    )
 }
 
 androidComponents {
@@ -121,6 +144,14 @@ androidComponents {
         variant.hostTests[com.android.build.api.variant.HostTestBuilder.UNIT_TEST_TYPE]?.enable = true
     }
     onVariants { variant ->
+        val liteRtAar = variant.runtimeConfiguration.incoming.artifactView {
+            componentFilter { it is ModuleComponentIdentifier && it.group == "com.google.ai.edge.litert" && it.module == "litert" }
+        }
+        val licenses = tasks.register<PrepareLicenses>("prepare${variant.name.replaceFirstChar { it.uppercase() }}Licenses") {
+            terms.from(rootProject.file("LICENSE"), rootProject.file("GOOGLE-PLAY-SERVICES-EXCEPTION.txt"))
+            liteRt.set(layout.file(liteRtAar.files.elements.map { it.single().asFile }))
+        }
+        variant.sources.assets?.addGeneratedSourceDirectory(licenses, PrepareLicenses::assets)
         variant.sources.assets?.addGeneratedSourceDirectory(prepareSpeechModels, PrepareSpeechModels::assets)
     }
     onVariants(selector().withBuildType("debug")) { variant ->

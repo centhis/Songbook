@@ -1,3 +1,5 @@
+# Songbook (C) 2022-2026 Sergey Papulov. GPL-3.0-only with additional permission in GOOGLE-PLAY-SERVICES-EXCEPTION.txt.
+
 """Train a three-way linear head on the exact quantized YAMNet layer used by Android."""
 import hashlib
 import sys

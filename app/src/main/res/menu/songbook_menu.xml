@@ -18,4 +18,9 @@
         android:title="@string/find_5lad"
         android:orderInCategory="121"
         app:showAsAction="never"/>
+    <item
+        android:id="@+id/action_about"
+        android:title="@string/about_title"
+        android:orderInCategory="130"
+        app:showAsAction="never"/>
 </menu>

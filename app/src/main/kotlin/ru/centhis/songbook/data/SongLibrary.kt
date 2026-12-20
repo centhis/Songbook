@@ -4,9 +4,13 @@ package ru.centhis.songbook.data
 
 import android.content.Context
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 
 internal val libraryWrites = Dispatchers.IO.limitedParallelism(1)
+
+internal val LibraryFile.isSongText: Boolean
+    get() = isFile && (name == SettingsContract.GUITAR_TEXT_FILE || name == SettingsContract.UKULELE_TEXT_FILE)
 
 class SongLibrary internal constructor(val root: LibraryFile) {
     companion object {
@@ -37,6 +41,19 @@ class SongLibrary internal constructor(val root: LibraryFile) {
         val probe = songs.resolve("songbook-${java.util.UUID.randomUUID()}.tmp")
         probe.write(replace = false) { }
         probe.delete()
+    }
+
+    suspend fun songCount(): Int = withContext(Dispatchers.IO) {
+        var count = 0
+        for (artist in songs.children()) {
+            ensureActive()
+            if (!artist.isDirectory) continue
+            for (track in artist.children()) {
+                ensureActive()
+                if (track.isDirectory && track.children().any { it.isSongText }) count++
+            }
+        }
+        count
     }
 
     suspend fun artists(): List<Item> = withContext(Dispatchers.IO) {

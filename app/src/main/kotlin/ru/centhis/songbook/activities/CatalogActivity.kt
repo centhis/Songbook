@@ -116,6 +116,7 @@ sealed class CatalogActivity : AppCompatActivity() {
             R.id.action_settings -> startActivity(Intent(this, SettingsActivity::class.java))
             R.id.find_AmDm -> search(SettingsContract.FIND_AMDM)
             R.id.find_5lad -> search(SettingsContract.FIND_5LAD)
+            R.id.action_about -> AboutDialog().show(supportFragmentManager, "about")
             else -> return super.onOptionsItemSelected(item)
         }
         return true

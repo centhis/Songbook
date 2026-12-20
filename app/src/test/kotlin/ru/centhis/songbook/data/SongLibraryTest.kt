@@ -30,6 +30,36 @@ class SongLibraryTest {
         assertTrue(tracks.last().isUkulele)
     }
 
+    @Test fun songCountUsesOnlySongFoldersWithTextsInTheSelectedLibrary() = runBlocking {
+        val selected = library(temp.newFolder("selected"))
+        val other = library(temp.newFolder("other"))
+        other.importSong("А", "Вечер", "Текст")
+        selected.prepare()
+        assertEquals(0, selected.songCount())
+
+        val both = selected.importSong("А", "Вечер", "Текст")
+        both.resolve("ukulele.txt").writeText("Второй вариант")
+        val ukulele = selected.songs.descendant("Б/Вечер").apply { mkdirs() }
+        ukulele.resolve("ukulele.txt").writeText("Другой исполнитель")
+        selected.songs.descendant("А/Минус").apply {
+            mkdirs()
+            resolve("song.mp3").writeText("audio")
+            resolve("songPrefs.json").writeText("{}")
+        }
+        selected.songs.descendant("А/Заметки").apply {
+            mkdirs()
+            resolve("notes.txt").writeText("Заметка")
+        }
+        assertEquals(2, selected.songCount())
+
+        both.resolve("ukulele.txt").delete()
+        assertEquals(2, selected.songCount())
+        both.resolve("text.txt").delete()
+        assertEquals(1, selected.songCount())
+        ukulele.delete()
+        assertEquals(0, selected.songCount())
+    }
+
     @Test fun importKeepsLineBreaksAndStaysInsideTheLibrary() = runBlocking {
         val library = library(temp.root)
         val directory = library.importSong("AC/DC", "Song", "Am\nline\n")

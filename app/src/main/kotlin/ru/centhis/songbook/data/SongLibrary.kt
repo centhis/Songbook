@@ -38,13 +38,7 @@ class SongLibrary internal constructor(val root: LibraryFile) {
     }
 
     suspend fun artists(): List<Item> = withContext(Dispatchers.IO) {
-        entries(songs) { artist ->
-            val tracks = artist.children().filter { it.isDirectory }.map(::track)
-            Item(artist.name, artist.path, "folder",
-                isMp3 = tracks.all { it.isMp3 },
-                isGuitar = tracks.any { it.isGuitar },
-                isUkulele = tracks.any { it.isUkulele })
-        }
+        entries(songs) { artist -> Item(artist.name, artist.path, "folder") }
     }
 
     suspend fun tracks(artist: Item): List<Item> = withContext(Dispatchers.IO) {

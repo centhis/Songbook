@@ -10,7 +10,7 @@ class SongLibraryTest {
     private fun library(root: java.io.File) = SongLibrary(TestFile(root))
     @get:Rule val temp = TemporaryFolder()
 
-    @Test fun catalogPreservesOrderingAndArtistAvailability() = runBlocking {
+    @Test fun catalogPreservesOrderingAndOnlyReportsAvailabilityForTracks() = runBlocking {
         val library = library(temp.root)
         assertTrue(library.artists().isEmpty())
         val first = temp.newFolder("songs", "Bravo", "One")
@@ -21,9 +21,7 @@ class SongLibraryTest {
         library.songs.resolve("notes.json").writeText("")
         val artists = library.artists()
         assertEquals(listOf("alpha", "Bravo"), artists.map { it.name })
-        assertTrue(artists.first().isMp3)
-        assertFalse(artists.last().isMp3)
-        assertTrue(artists.last().isGuitar && artists.last().isUkulele)
+        assertTrue(artists.none { it.isMp3 || it.isGuitar || it.isUkulele })
         val tracks = library.tracks(artists.last())
         assertEquals(listOf("One", "Two"), tracks.map { it.name })
         assertTrue(tracks.first().isMp3 && tracks.first().isGuitar)

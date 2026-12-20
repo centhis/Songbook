@@ -80,7 +80,7 @@ sealed class CatalogActivity : AppCompatActivity() {
     }
 
     private fun ActivityCatalogBinding.bindCatalog() {
-        val adapter = ItemAdapter(::open, ::contextMenu)
+        val adapter = ItemAdapter(::open, ::contextMenu, showSongBadges = artist != null)
         list.adapter = adapter
         alphabetIndex.bind(list, letterPreview)
         mainSearchET.doAfterTextChanged { catalog.search(it.toString()) }

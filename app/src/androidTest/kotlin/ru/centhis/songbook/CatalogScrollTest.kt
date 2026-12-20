@@ -2,6 +2,7 @@ package ru.centhis.songbook
 
 import android.os.Parcelable
 import android.util.SparseArray
+import android.view.View
 import android.view.View.MeasureSpec
 import androidx.appcompat.view.ContextThemeWrapper
 import androidx.recyclerview.widget.LinearLayoutManager
@@ -13,6 +14,26 @@ import ru.centhis.songbook.catalog.ItemAdapter
 import ru.centhis.songbook.data.Item
 
 class CatalogScrollTest {
+    @Test fun badgesAreOnlyVisibleOnSongRows() {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        instrumentation.runOnMainSync {
+            val context = ContextThemeWrapper(instrumentation.targetContext, R.style.Theme_Songbook)
+            val parent = RecyclerView(context).apply { layoutManager = LinearLayoutManager(context) }
+            for (songs in listOf(false, true)) {
+                val adapter = ItemAdapter({}, { _, _ -> }, showSongBadges = songs)
+                adapter.submitList(listOf(Item("Название", "songs/example", "folder", isGuitar = true)))
+                val holder = adapter.createViewHolder(parent, 0)
+                adapter.bindViewHolder(holder, 0)
+                with(holder.binding) {
+                    assertEquals(View.VISIBLE, name.visibility)
+                    for (badge in listOf(itemMp3TV, itemGuitarTV, itemUkuleleTV, songBadges)) {
+                        assertEquals(if (songs) View.VISIBLE else View.GONE, badge.visibility)
+                    }
+                }
+            }
+        }
+    }
+
     @Test fun restoresPartiallyVisibleRowAfterDataArrives() {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         instrumentation.runOnMainSync {
@@ -21,7 +42,7 @@ class CatalogScrollTest {
             fun catalog() = RecyclerView(context).apply {
                 id = R.id.list
                 layoutManager = LinearLayoutManager(context)
-                adapter = ItemAdapter({}, { _, _ -> })
+                adapter = ItemAdapter({}, { _, _ -> }, showSongBadges = false)
             }
             fun RecyclerView.drawList() {
                 measure(MeasureSpec.makeMeasureSpec(1080, MeasureSpec.EXACTLY),

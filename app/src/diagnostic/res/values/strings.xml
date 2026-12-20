@@ -8,4 +8,5 @@
     <string name="diagnostic_phrase">Принято: %1$s</string>
     <string name="diagnostic_position">Позиция: %1$s   |   Прогноз: %2$s</string>
     <string name="diagnostic_speed">Скорость: %1$d пикс/с</string>
+    <string name="smart_recording">● Идёт запись звука</string>
 </resources>

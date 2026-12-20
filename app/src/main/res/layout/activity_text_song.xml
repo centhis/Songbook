@@ -121,18 +121,11 @@
         </LinearLayout>
     </HorizontalScrollView>
 
-    <TextView
-        android:id="@+id/recordingIndicator"
+    <FrameLayout
+        android:id="@+id/readerHeader"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:background="#AB1726"
-        android:gravity="center"
-        android:paddingVertical="3dp"
-        android:text="@string/smart_recording"
-        android:textColor="#FFFFFF"
-        android:textStyle="bold"
         android:visibility="gone"
-        android:accessibilityLiveRegion="polite"
         app:layout_constraintTop_toBottomOf="@id/controlPanel" />
 
     <ScrollView
@@ -142,7 +135,7 @@
         app:layout_constraintBottom_toTopOf="@+id/textChordsSV"
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintStart_toStartOf="parent"
-        app:layout_constraintTop_toBottomOf="@id/recordingIndicator">
+        app:layout_constraintTop_toBottomOf="@id/readerHeader">
 
         <LinearLayout
             android:id="@+id/textSongLayout"
@@ -166,7 +159,7 @@
         android:scrollbarStyle="insideOverlay"
         android:scrollbars="horizontal"
         android:visibility="gone"
-        app:layout_constraintBottom_toTopOf="@+id/diagnosticFooter"
+        app:layout_constraintBottom_toTopOf="@+id/readerFooter"
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintStart_toStartOf="parent"
         tools:visibility="visible">
@@ -183,7 +176,7 @@
     </HorizontalScrollView>
 
     <FrameLayout
-        android:id="@+id/diagnosticFooter"
+        android:id="@+id/readerFooter"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:visibility="gone"

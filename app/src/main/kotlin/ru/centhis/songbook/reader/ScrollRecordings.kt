@@ -6,7 +6,7 @@ import ru.centhis.songbook.speech.Analysis
 
 /** Implemented exclusively in the diagnostic APK. IO stays on the microphone worker. */
 internal interface ScrollRecordings {
-    fun panel(footer: FrameLayout): DiagnosticPanel
+    fun panel(header: FrameLayout, footer: FrameLayout): DiagnosticPanel
     fun openRecording(language: String): ScrollRecording
 }
 
@@ -15,6 +15,7 @@ internal interface ScrollRecording : Closeable {
 }
 
 internal interface DiagnosticPanel {
+    fun recordingStarted()
     fun update(result: Analysis, speed: Double)
     fun clear()
 }

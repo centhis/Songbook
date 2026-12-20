@@ -2,11 +2,13 @@ package ru.centhis.songbook
 
 import android.graphics.Color
 import android.text.TextUtils
+import android.view.LayoutInflater
 import android.view.View
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
 import kotlin.math.roundToInt
+import ru.centhis.songbook.databinding.RecordingIndicatorBinding
 import ru.centhis.songbook.reader.DiagnosticPanel
 import ru.centhis.songbook.reader.Motion
 import ru.centhis.songbook.reader.ScrollConfig as C
@@ -14,8 +16,9 @@ import ru.centhis.songbook.reader.Sound
 import ru.centhis.songbook.speech.Analysis
 
 /** Fixed, single-line fields keep the measured song viewport stable. */
-internal class ScrollPanel(footer: FrameLayout) : DiagnosticPanel {
+internal class ScrollPanel(header: FrameLayout, footer: FrameLayout) : DiagnosticPanel {
     private val context = footer.context
+    private val indicator = RecordingIndicatorBinding.inflate(LayoutInflater.from(context), header, true).root
     private val column = LinearLayout(footer.context).apply {
         orientation = LinearLayout.VERTICAL
         setBackgroundColor(Color.rgb(32, 35, 40))
@@ -37,12 +40,18 @@ internal class ScrollPanel(footer: FrameLayout) : DiagnosticPanel {
     private val timestamps = LongArray(fields.size)
 
     init {
+        header.visibility = View.VISIBLE
         footer.addView(column)
         footer.visibility = View.VISIBLE
         clear()
     }
 
+    override fun recordingStarted() {
+        indicator.visibility = View.VISIBLE
+    }
+
     override fun clear() {
+        indicator.visibility = View.INVISIBLE
         fields.fill("")
         timestamps.fill(0)
         rows[0].setTextColor(Color.LTGRAY)

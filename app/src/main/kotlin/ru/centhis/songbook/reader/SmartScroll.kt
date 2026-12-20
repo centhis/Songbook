@@ -3,7 +3,6 @@ package ru.centhis.songbook.reader
 import android.Manifest
 import android.content.pm.PackageManager
 import android.util.Log
-import android.view.View
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
@@ -28,10 +27,9 @@ internal class SmartScroll(
     private val timedScroll: SongAutoScroll,
 ) {
     private val recordings = activity.application as? ScrollRecordings
-    private val indicator = binding.recordingIndicator
     private val scroll = binding.textScrollView
     private val layout = binding.textSongLayout
-    private val panel = recordings?.panel(binding.diagnosticFooter)
+    private val panel = recordings?.panel(binding.readerHeader, binding.readerFooter)
     private var geometry: ScoreLayout? = null
     private val button = binding.smartScrollBtn
     private val highlight = LyricHighlight(binding.textScrollView, binding.textSongLayout)
@@ -46,7 +44,6 @@ internal class SmartScroll(
     }
 
     init {
-        if (panel != null) indicator.visibility = View.INVISIBLE
         layout.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> geometry = null }
         button.setOnClickListener {
             if (session != null) stop() else requestStart()
@@ -103,7 +100,7 @@ internal class SmartScroll(
                         recordings?.openRecording(language.name).use { recording ->
                             SongRecognizer(activity.assets).listen(directory, tempo, onReady = {
                                 loading.cancel()
-                                if (recording != null) indicator.visibility = View.VISIBLE
+                                if (recording != null) panel?.recordingStarted()
                             }) { samples, result ->
                                 val frame = result.frame
                                 val metrics = withContext(Dispatchers.Main.immediate) {
@@ -148,7 +145,6 @@ internal class SmartScroll(
     fun stop() {
         session?.cancel()
         session = null
-        indicator.visibility = if (panel != null) View.INVISIBLE else View.GONE
         panel?.clear()
         highlight.clear()
         setActive(false)

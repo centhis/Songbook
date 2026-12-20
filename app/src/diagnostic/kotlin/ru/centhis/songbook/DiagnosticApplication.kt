@@ -1,5 +1,6 @@
 package ru.centhis.songbook
 
+import android.widget.FrameLayout
 import java.io.File
 import java.io.IOException
 import java.nio.ByteBuffer
@@ -10,7 +11,7 @@ import ru.centhis.songbook.reader.ScrollRecordings
 import ru.centhis.songbook.speech.CHUNK_SAMPLES
 
 internal class DiagnosticApplication : SongbookApplication(), ScrollRecordings {
-    override fun panel(footer: android.widget.FrameLayout) = ScrollPanel(footer)
+    override fun panel(header: FrameLayout, footer: FrameLayout) = ScrollPanel(header, footer)
 
     override fun openRecording(language: String): ScrollRecording {
         val folder = File(noBackupFilesDir, "scroll-tests/${System.currentTimeMillis()}-$language")

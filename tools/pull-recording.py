@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# Songbook (C) 2022-2026 Sergey Papulov. GPL-3.0-only with additional permission in GOOGLE-PLAY-SERVICES-EXCEPTION.txt.
+
 """Copy the newest finalized diagnostic run from the paired phone outside the repository."""
 import os
 import re

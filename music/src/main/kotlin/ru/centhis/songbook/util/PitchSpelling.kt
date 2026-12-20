@@ -1,60 +1,30 @@
 package ru.centhis.songbook.util
 
-// Preserve the original substitutions, including F → G#, for existing arrangements.
 internal object PitchSpelling {
-    fun increaseTone(tone: String): String = when (tone) {
-        "A#" -> "B"
-        "B#" -> "C#"
-        "C#" -> "D"
-        "D#" -> "E"
-        "E#" -> "F#"
-        "F#" -> "G"
-        "G#" -> "A"
-        "H#" -> "C#"
-        "Ab" -> "A"
-        "Bb" -> "B"
-        "Cb" -> "C"
-        "Db" -> "D"
-        "Eb" -> "E"
-        "Fb" -> "F"
-        "Gb" -> "G"
-        "Hb" -> "H"
-        "A" -> "A#"
-        "B" -> "C"
-        "C" -> "C#"
-        "D" -> "D#"
-        "E" -> "F"
-        "F" -> "G#"
-        "G" -> "G#"
-        "H" -> "C"
-        else -> ""
+    private val names = listOf("C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B")
+
+    fun pitch(note: String, german: Boolean): Int {
+        val base = when (note.first()) {
+            'C', 'С' -> 0
+            'D' -> 2
+            'E', 'Е' -> 4
+            'F' -> 5
+            'G' -> 7
+            'A', 'А' -> 9
+            'B', 'В' -> if (german && note.length == 1) 10 else 11
+            'H', 'Н' -> 11
+            else -> error("Invalid note")
+        }
+        return base + when (note.last()) {
+            '#', '♯' -> 1
+            'b', '♭' -> -1
+            else -> 0
+        }
     }
 
-    fun decreaseTone(tone: String): String = when (tone) {
-        "A#" -> "A"
-        "B#" -> "B"
-        "C#" -> "C"
-        "D#" -> "D"
-        "E#" -> "E"
-        "F#" -> "F"
-        "G#" -> "G"
-        "H#" -> "H"
-        "Ab" -> "G"
-        "Bb" -> "A"
-        "Cb" -> "A#"
-        "Db" -> "C"
-        "Eb" -> "D"
-        "Fb" -> "D#"
-        "Gb" -> "F"
-        "Hb" -> "A"
-        "A" -> "G#"
-        "B" -> "A#"
-        "C" -> "B"
-        "D" -> "C#"
-        "E" -> "D#"
-        "F" -> "E"
-        "G" -> "F#"
-        "H" -> "A#"
-        else -> ""
+    fun write(pitch: Int, german: Boolean) = when (val n = pitch.mod(12)) {
+        10 -> if (german) "B" else "A#"
+        11 -> if (german) "H" else "B"
+        else -> names[n]
     }
 }

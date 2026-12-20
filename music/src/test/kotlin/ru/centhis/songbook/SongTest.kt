@@ -72,11 +72,11 @@ class SongTest {
     }
 
     @Test
-    fun preservesLegacyTranspositionSpellings() {
+    fun transposesEachPitchInTheSongsNotation() {
         val song = load("F H Bb C#", "lyrics")
-        assertEquals(listOf("G#", "C", "B", "D"), song.chords(1))
-        assertEquals(listOf("E", "A#", "A", "C"), song.chords(-1))
-        assertEquals(SongRow("G# C B D", true, 0, 0), SongLayout.rows(song.lines, 80, 1).first())
+        assertEquals(listOf("F#", "C", "H", "D"), song.chords(1))
+        assertEquals(listOf("E", "B", "A", "C"), song.chords(-1))
+        assertEquals(SongRow("F# C H D", true, 0, 0), SongLayout.rows(song.lines, 80, 1).first())
     }
 
     @Test

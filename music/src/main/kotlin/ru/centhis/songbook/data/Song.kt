@@ -2,16 +2,17 @@ package ru.centhis.songbook.data
 
 import java.io.InputStream
 import java.io.OutputStream
+import ru.centhis.songbook.util.Chord
 import ru.centhis.songbook.util.ChordNotation
 
 class Song(val lines: List<String>) {
-    private val chordNames = lines
-        .filter(ChordNotation::isChordLine)
-        .flatMap(ChordNotation::words)
-        .distinct()
+    internal val tokens = lines.map(ChordNotation::tokens)
+    internal val usesH = ChordNotation.usesH(tokens)
 
-    fun chords(semitones: Int): List<String> =
-        chordNames.map { ChordNotation.transposeChord(it, semitones) }
+    fun symbols(semitones: Int): List<Chord> = tokens.asSequence().flatten()
+        .map { it.resolve(semitones, usesH) }.distinctBy { it.name }.toList()
+
+    fun chords(semitones: Int): List<String> = symbols(semitones).map { it.name }
 
     companion object {
         fun read(input: InputStream) = Song(input.bufferedReader().readLines())

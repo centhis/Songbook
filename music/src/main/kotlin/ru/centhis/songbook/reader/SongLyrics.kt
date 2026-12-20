@@ -18,15 +18,9 @@ private val capo = Regex("""(?iu)^\s*(?:каподастр|capo|capodastre)\b.*\
 private val heading = Regex(
     """(?iu)^\s*\[?(?:вступление|проигрыш|куплет|припев|бридж|intro|verse|chorus|bridge|outro|couplet|refrain)\s*\d*\s*(?:]|:|$)\s*"""
 )
-private val repeats = Regex("""(?iu)(?:[}×хx]\s*[×хx]?\s*\d+|\d+\s*(?:р|p|раза?|times)\.?)""")
-private val chord = Regex("""[A-HАВСЕН](?:#|b)?(?:m|maj|min|dim|aug|sus|add|[+\d])*(?:/[A-H](?:#|b)?)?""")
-
 private fun sungRange(line: String): IntRange? {
-    if (capo.matches(line) || ChordNotation.isTabLine(line) || ChordNotation.isChordLine(line)) return null
+    if (capo.matches(line) || ChordNotation.isTabLine(line) || ChordNotation.tokens(line).isNotEmpty()) return null
     val start = heading.find(line)?.range?.last?.plus(1) ?: 0
-    val body = line.substring(start)
-    val parts = repeats.replace(body, "").split(' ', '\t', '|', '-', ',', ':').filter { it.isNotBlank() }
-    if (parts.isEmpty() || parts.all(chord::matches) && parts.any { it.first() in 'A'..'H' }) return null
     return start until line.length
 }
 

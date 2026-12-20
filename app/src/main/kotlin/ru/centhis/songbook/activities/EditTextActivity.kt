@@ -111,7 +111,11 @@ class EditTextActivity : AppCompatActivity() {
     }
 
     private fun openReader() {
-        startActivity(Intent(this, TextSongActivity::class.java).putExtra("item", item))
+        val reader = Intent(this, TextSongActivity::class.java).putExtra("item", item)
+        intent.getStringExtra(SettingsContract.SONG_VERSION)?.let {
+            reader.putExtra(SettingsContract.SONG_VERSION, it)
+        }
+        startActivity(reader)
     }
 
     private fun Song.editorText(): String = buildString {

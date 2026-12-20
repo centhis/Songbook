@@ -22,6 +22,10 @@ import ru.centhis.songbook.data.SettingsContract
 import ru.centhis.songbook.data.Song
 import ru.centhis.songbook.data.SongLibrary
 import ru.centhis.songbook.data.SongPreferences
+import ru.centhis.songbook.data.defaultInstrument
+import ru.centhis.songbook.data.instrumentForVersion
+import ru.centhis.songbook.data.textFile
+import ru.centhis.songbook.data.version
 import ru.centhis.songbook.databinding.ActivityTextSongBinding
 import ru.centhis.songbook.reader.SmartScroll
 import ru.centhis.songbook.reader.SongAutoScroll
@@ -40,7 +44,7 @@ class TextSongActivity : AppCompatActivity() {
     private lateinit var autoScroll: SongAutoScroll
     private lateinit var smartScroll: SmartScroll
     private var hasUkulele = false
-    private var ukulele = false
+    private lateinit var instrument: Instrument
     private var fontSize = SettingsContract.FS_SONG_MIN
     private var semitones = 0
     private var song: Song? = null
@@ -61,9 +65,10 @@ class TextSongActivity : AppCompatActivity() {
         }
         item = selected
         title = item.name
-        ukulele = intent.getStringExtra(SettingsContract.SONG_VERSION) == SettingsContract.SONG_VERSION_UKULELE
         library = SongLibrary.from(this)
         preferences = getSharedPreferences(SettingsContract.APP_NAME, MODE_PRIVATE)
+        instrument = instrumentForVersion(intent.getStringExtra(SettingsContract.SONG_VERSION))
+            ?: preferences.defaultInstrument
 
         setAudioEnabled(false)
         autoScroll = SongAutoScroll(binding.textScrollView, lifecycleScope)
@@ -95,12 +100,14 @@ class TextSongActivity : AppCompatActivity() {
             semitones = songPreferences.getInt(SettingsContract.TRANSPOND_SONG, 0)
             updateToneButtons()
             try {
-                val files = withContext(Dispatchers.IO) { directory.children().associateBy { it.name } }
+                val files = withContext(Dispatchers.IO) {
+                    directory.children().filter { it.isFile }.associateBy { it.name }
+                }
                 hasUkulele = SettingsContract.UKULELE_TEXT_FILE in files
                 invalidateOptionsMenu()
                 setupPlayback(files["song.mp3"]?.uri)
-                val filename = if (ukulele) SettingsContract.UKULELE_TEXT_FILE else SettingsContract.GUITAR_TEXT_FILE
-                song = withContext(Dispatchers.IO) { files[filename]?.readSong() ?: throw IOException("Missing song") }
+                val filename = instrument.textFile(files.keys) ?: throw IOException("Missing song")
+                song = withContext(Dispatchers.IO) { files.getValue(filename).readSong() }
                 renderDiagrams()
                 renderText()
             } catch (error: IOException) {
@@ -136,11 +143,10 @@ class TextSongActivity : AppCompatActivity() {
     override fun onPrepareOptionsMenu(menu: Menu): Boolean {
         if (!::item.isInitialized) return false
         val switchInstrument = menu.findItem(R.id.actionSwitchInstrument)
-        switchInstrument.isVisible = hasUkulele
         menu.findItem(R.id.action_add_ukulele_version).setTitle(
             if (hasUkulele) R.string.edit_ukulele_version else R.string.add_ukulele_version,
         )
-        switchInstrument.setTitle(if (ukulele) R.string.guitar else R.string.switch_ukulele)
+        switchInstrument.setTitle(if (instrument == Instrument.UKULELE) R.string.guitar else R.string.switch_ukulele)
         return super.onPrepareOptionsMenu(menu)
     }
 
@@ -150,9 +156,9 @@ class TextSongActivity : AppCompatActivity() {
             R.id.action_song_settings ->
                 leave(Intent(this, SettingsSongActivity::class.java).putExtra("item", this.item))
             R.id.actionSwitchInstrument -> {
-                val version = if (ukulele) SettingsContract.SONG_VERSION_GUITAR else SettingsContract.SONG_VERSION_UKULELE
+                val next = if (instrument == Instrument.UKULELE) Instrument.GUITAR else Instrument.UKULELE
                 leave(Intent(this, TextSongActivity::class.java).putExtra("item", this.item)
-                    .putExtra(SettingsContract.SONG_VERSION, version))
+                    .putExtra(SettingsContract.SONG_VERSION, next.version))
             }
             R.id.action_edit -> edit(SettingsContract.SONG_EDIT_VERSION_GUITAR)
             R.id.action_add_ukulele_version -> edit(SettingsContract.SONG_EDIT_VERSION_UKULELE)
@@ -228,7 +234,6 @@ class TextSongActivity : AppCompatActivity() {
             return
         }
         val currentSong = song ?: return
-        val instrument = if (ukulele) Instrument.UKULELE else Instrument.GUITAR
         diagramsJob = lifecycleScope.launch {
             binding.textChordsSV.showChords(
                 currentSong, semitones, instrument, songPreferences::getString, songPreferences::putString,
@@ -238,6 +243,7 @@ class TextSongActivity : AppCompatActivity() {
 
     private fun edit(version: String) {
         leave(Intent(this, EditTextActivity::class.java).putExtra("item", item)
+            .putExtra(SettingsContract.SONG_VERSION, instrument.version)
             .putExtra(SettingsContract.SONG_EDIT_VERSION, version))
     }
 

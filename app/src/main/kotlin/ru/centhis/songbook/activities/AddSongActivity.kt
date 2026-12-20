@@ -22,12 +22,12 @@ import ru.centhis.songbook.data.SettingsContract
 import ru.centhis.songbook.data.Song
 import ru.centhis.songbook.data.SongLibrary
 import ru.centhis.songbook.data.SongPreferences
+import ru.centhis.songbook.data.defaultInstrument
 import ru.centhis.songbook.databinding.ActivityAddSongBinding
 import ru.centhis.songbook.parsing.AmDm
 import ru.centhis.songbook.parsing.FiveLadPage
 import ru.centhis.songbook.reader.renderSongText
 import ru.centhis.songbook.reader.showChords
-import ru.centhis.songbook.util.Instrument
 import ru.centhis.songbook.util.sendSongError
 
 class AddSongActivity : AppCompatActivity() {
@@ -84,7 +84,8 @@ class AddSongActivity : AppCompatActivity() {
             text = song.text
             val preview = Song(song.text?.lines() ?: return@launch)
             binding.previewText.renderSongText(preview, 16, 0) {}
-            binding.chordsSV.showChords(preview, 0, Instrument.GUITAR, fingerings::get) { key, value ->
+            val instrument = getSharedPreferences(SettingsContract.APP_NAME, MODE_PRIVATE).defaultInstrument
+            binding.chordsSV.showChords(preview, 0, instrument, fingerings::get) { key, value ->
                 fingerings[key] = value
             }
         }

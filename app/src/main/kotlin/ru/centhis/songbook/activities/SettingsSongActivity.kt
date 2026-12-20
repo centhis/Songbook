@@ -1,6 +1,5 @@
 package ru.centhis.songbook.activities
 
-import android.content.Intent
 import android.os.Bundle
 import android.view.MenuItem
 import android.widget.ImageButton
@@ -73,7 +72,7 @@ class SettingsSongActivity : AppCompatActivity() {
 
     override fun onOptionsItemSelected(item: MenuItem): Boolean {
         if (item.itemId != android.R.id.home) return super.onOptionsItemSelected(item)
-        startActivity(Intent(this, TextSongActivity::class.java).putExtra("item", this.item))
+        finish()
         return true
     }
 

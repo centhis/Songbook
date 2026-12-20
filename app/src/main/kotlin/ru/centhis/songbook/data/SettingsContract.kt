@@ -20,6 +20,7 @@ object SettingsContract {
     const val SCROLL_COUNTDOWN = "scrollCountDown"
     const val GUITAR_TEXT_FILE = "text.txt"
     const val UKULELE_TEXT_FILE = "ukulele.txt"
+    const val DEFAULT_INSTRUMENT = "defaultInstrument"
     const val SHOW_CHORDS = "showChords"
     const val FIND_AMDM = "AmDm"
     const val FIND_5LAD = "5lad"

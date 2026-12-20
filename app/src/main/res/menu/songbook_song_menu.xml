@@ -12,7 +12,6 @@
         android:id="@+id/actionSwitchInstrument"
         android:title="@string/switch_ukulele"
         android:orderInCategory="140"
-        android:visible="false"
         />
     <item
         android:id="@+id/action_edit"

@@ -2,6 +2,7 @@
 <resources>
     <string name="settings_folder_switch">При смене папки файлы останутся на прежнем месте. Для доступа по USB выберите режим «Передача файлов».</string>
     <string name="settings_folder_example" translatable="false">songs / Исполнитель / Песня / text.txt</string>
+    <string name="settings_default_instrument">Инструмент по умолчанию</string>
     <string name="settings_font_size">Размер текста</string>
     <string name="settings_countdown">До прокрутки, с</string>
     <string name="settings_chord_hints">Подсказки аккордов</string>

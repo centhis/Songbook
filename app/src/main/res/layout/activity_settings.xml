@@ -254,6 +254,38 @@
                 android:text="@string/songs_settings"
                 android:textAppearance="@style/SettingsHeading" />
 
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="16dp"
+                android:labelFor="@id/defaultInstrument"
+                android:text="@string/settings_default_instrument"
+                android:textColor="@color/sb_text"
+                android:textSize="16sp" />
+
+            <RadioGroup
+                android:id="@+id/defaultInstrument"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:layout_marginBottom="12dp"
+                android:background="@drawable/sb_field"
+                android:orientation="horizontal"
+                android:padding="4dp">
+
+                <androidx.appcompat.widget.AppCompatRadioButton
+                    android:id="@+id/defaultGuitar"
+                    style="@style/SongbookMode"
+                    android:text="@string/guitar" />
+
+                <androidx.appcompat.widget.AppCompatRadioButton
+                    android:id="@+id/defaultUkulele"
+                    style="@style/SongbookMode"
+                    android:text="@string/ukulele" />
+            </RadioGroup>
+
+            <View style="@style/SettingsDivider" />
+
             <LinearLayout style="@style/SettingsRow">
 
                 <TextView

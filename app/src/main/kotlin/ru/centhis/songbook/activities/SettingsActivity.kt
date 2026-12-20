@@ -35,6 +35,7 @@ import ru.centhis.songbook.activities.SyncViewModel.Provider
 import ru.centhis.songbook.activities.SyncViewModel.State
 import ru.centhis.songbook.data.LibraryLocation
 import ru.centhis.songbook.data.SettingsContract
+import ru.centhis.songbook.data.defaultInstrument
 import ru.centhis.songbook.databinding.ActivitySettingsBinding
 import ru.centhis.songbook.drive.DriveAccount
 import ru.centhis.songbook.dropbox.DropboxActivity
@@ -42,6 +43,7 @@ import ru.centhis.songbook.speech.SpeechLanguage
 import ru.centhis.songbook.sync.Choice
 import ru.centhis.songbook.sync.SyncProgress
 import ru.centhis.songbook.sync.SyncStage
+import ru.centhis.songbook.util.Instrument
 
 internal fun AppCompatActivity.openFolderSettings() {
     if (isFinishing) return
@@ -106,6 +108,7 @@ class SettingsActivity : DropboxActivity() {
         }
         bindTheme()
         bindSpeechSettings()
+        bindDefaultInstrument()
         bindSongFontSize()
         bindScrollCountdown()
 
@@ -406,6 +409,17 @@ class SettingsActivity : DropboxActivity() {
                 }
                 .setNegativeButton(android.R.string.cancel, null)
                 .show()
+        }
+    }
+
+    private fun bindDefaultInstrument() = with(binding.defaultInstrument) {
+        check(if (prefs.defaultInstrument == Instrument.UKULELE) R.id.defaultUkulele else R.id.defaultGuitar)
+        setOnCheckedChangeListener { _, checked ->
+            prefs.defaultInstrument = when (checked) {
+                R.id.defaultGuitar -> Instrument.GUITAR
+                R.id.defaultUkulele -> Instrument.UKULELE
+                else -> return@setOnCheckedChangeListener
+            }
         }
     }
 

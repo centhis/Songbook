@@ -1,3 +1,5 @@
+// Songbook (C) 2022-2026 Sergey Papulov. GPL-3.0-only with additional permission in GOOGLE-PLAY-SERVICES-EXCEPTION.txt.
+
 package ru.centhis.songbook.util
 
 /** One written chord. Pitches use C = 0, independent of the song's spelling convention. */

@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Songbook (C) 2022-2026 Sergey Papulov. GPL-3.0-only with additional permission in GOOGLE-PLAY-SERVICES-EXCEPTION.txt.
+
 # Build the tagged debug app for an in-place update. Never install or touch library data.
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"

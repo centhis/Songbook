@@ -65,6 +65,7 @@ adb shell dumpsys package ru.centhis.songbook.debug | grep versionCode
 2. Выполнить `./gradlew :music:test :app:testDebugUnitTest :app:testDiagnosticUnitTest :app:assembleDebug :app:assembleDiagnostic :app:assembleRelease :app:lintDebug :app:lintDiagnostic :app:lintRelease` и `python3 tools/verify-smart-scroll.py`. Посмотреть отчёты в `app/build/reports`. Отдельно проверить инструментальные тесты на устройстве с разрешённой установкой тестовых APK.
 3. Проверить чистую установку и обновление на обезличенной коллекции по [плану](migration.md). Сравнить идентификаторы, код и версию через `aapt dump badging`. Проверить подпись распространяемого APK через `apksigner verify --print-certs`. Текущая сборка release без ключа выдаёт неподписанный APK.
 4. После проверки и слияния на `main` создать аннотированный тег `vX.Y.Z` на проверенном коммите. Записать SHA-256, код, изменения и результаты проверки. Выпуск и публикация требуют отдельного решения.
+5. При распространении APK приложить [соответствующие исходники и лицензионные материалы](licensing.md#выпуск-apk-через-github). Проверить доступ к ним по ссылкам из описания выпуска.
 
 
 ## Диагностика прокрутки

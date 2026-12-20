@@ -1,3 +1,5 @@
+# Songbook (C) 2022-2026 Sergey Papulov. GPL-3.0-only with additional permission in GOOGLE-PLAY-SERVICES-EXCEPTION.txt.
+
 """Stage and verify a local research corpus. No audio is sent anywhere."""
 import argparse
 import hashlib

@@ -79,7 +79,7 @@ class SettingsActivity : DropboxActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         binding = ActivitySettingsBinding.inflate(layoutInflater)
-        setContentView(binding.root)
+        setSongbookContent(binding.root)
         supportActionBar?.setDisplayHomeAsUpEnabled(!isTaskRoot)
         prefs = getSharedPreferences(SettingsContract.APP_NAME, MODE_PRIVATE)
 

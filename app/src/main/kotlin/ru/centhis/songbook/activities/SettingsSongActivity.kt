@@ -25,7 +25,7 @@ class SettingsSongActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         if (!requireLibrary()) return
         val binding = ActivitySettingsSongBinding.inflate(layoutInflater)
-        setContentView(binding.root)
+        setSongbookContent(binding.root)
 
         val selected = IntentCompat.getSerializableExtra(intent, "item", Item::class.java)
         if (selected == null) {

@@ -47,7 +47,7 @@ class SearchActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         if (!requireLibrary()) return
         binding = ActivitySearchBinding.inflate(layoutInflater)
-        setContentView(binding.root)
+        setSongbookContent(binding.root)
         supportActionBar?.setDisplayHomeAsUpEnabled(true)
 
         resultsAdapter = SearchSongResultAdapter(::openResult)

@@ -34,7 +34,7 @@ class EditTextActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         if (!requireLibrary()) return
         binding = ActivityEditTextBinding.inflate(layoutInflater)
-        setContentView(binding.root)
+        setSongbookContent(binding.root)
 
         val selected = IntentCompat.getSerializableExtra(intent, "item", Item::class.java)
         if (selected == null) {

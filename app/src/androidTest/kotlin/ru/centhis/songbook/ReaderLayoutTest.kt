@@ -10,9 +10,11 @@ import android.widget.ScrollView
 import ru.centhis.songbook.reader.LyricHighlight
 import ru.centhis.songbook.reader.SongLayout
 import ru.centhis.songbook.reader.songLyrics
+import android.view.View
 import android.view.ViewTreeObserver
 import android.widget.LinearLayout
 import android.widget.TextView
+import androidx.core.view.WindowCompat
 import androidx.test.platform.app.InstrumentationRegistry
 import java.util.UUID
 import java.util.concurrent.CountDownLatch
@@ -97,11 +99,19 @@ class ReaderLayoutTest {
         val drawn = CountDownLatch(1)
         try {
             instrumentation.runOnMainSync {
+                WindowCompat.setDecorFitsSystemWindows(activity.window, false)
+                activity.window.decorView.requestApplyInsets()
                 val rows = activity.findViewById<LinearLayout>(R.id.textSongLayout)
                 rows.viewTreeObserver.addOnPreDrawListener(object : ViewTreeObserver.OnPreDrawListener {
                     override fun onPreDraw(): Boolean {
                         val lyric = rows.getChildAt(1) as? TextView
                         if (lyric?.text == "Строка" && lyric.getGlobalVisibleRect(Rect())) {
+                            // Reserve the strip even if chord hints are disabled on the test phone.
+                            val strip = activity.requireViewById<View>(R.id.textChordsSV)
+                            if (strip.visibility == View.GONE) {
+                                strip.visibility = View.VISIBLE
+                                return false
+                            }
                             rows.viewTreeObserver.removeOnPreDrawListener(this)
                             drawn.countDown()
                         }
@@ -111,6 +121,9 @@ class ReaderLayoutTest {
                 rows.invalidate()
             }
             assertTrue("Lyrics were not displayed", drawn.await(5, TimeUnit.SECONDS))
+            instrumentation.runOnMainSync {
+                activity.assertBetweenBars(R.id.controlPanel, R.id.textChordsSV)
+            }
         } finally {
             instrumentation.runOnMainSync { activity.finish() }
         }

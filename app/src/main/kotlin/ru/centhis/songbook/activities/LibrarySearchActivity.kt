@@ -36,7 +36,7 @@ class LibrarySearchActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         if (!requireLibrary()) return
         val binding = ActivityLibrarySearchBinding.inflate(layoutInflater)
-        setContentView(binding.root)
+        setSongbookContent(binding.root)
         supportActionBar?.setDisplayHomeAsUpEnabled(true)
         with(binding) {
             val keyboard = WindowCompat.getInsetsController(window, query)

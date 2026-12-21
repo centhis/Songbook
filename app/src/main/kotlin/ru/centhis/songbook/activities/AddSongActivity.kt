@@ -44,7 +44,7 @@ class AddSongActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         if (!requireLibrary()) return
         binding = ActivityAddSongBinding.inflate(layoutInflater)
-        setContentView(binding.root)
+        setSongbookContent(binding.root)
         supportActionBar?.setDisplayHomeAsUpEnabled(true)
 
         val selected = IntentCompat.getSerializableExtra(intent, "item", SearchSongResult::class.java)

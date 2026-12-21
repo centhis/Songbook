@@ -57,7 +57,7 @@ class TextSongActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         if (!requireLibrary()) return
         binding = ActivityTextSongBinding.inflate(layoutInflater)
-        setContentView(binding.root)
+        setSongbookContent(binding.root)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
 
         val selected = IntentCompat.getSerializableExtra(intent, "item", Item::class.java)

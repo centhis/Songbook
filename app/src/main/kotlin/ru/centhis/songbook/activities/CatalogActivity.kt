@@ -21,6 +21,7 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import java.io.IOException
 import kotlinx.coroutines.launch
 import ru.centhis.songbook.R
+import ru.centhis.songbook.SongbookApplication
 import ru.centhis.songbook.catalog.CatalogViewModel
 import ru.centhis.songbook.catalog.ItemAdapter
 import ru.centhis.songbook.data.Item
@@ -83,6 +84,11 @@ sealed class CatalogActivity : AppCompatActivity() {
                 .putExtra(LibrarySearchActivity.QUERY, binding.mainSearchET.text.toString()))
         }
         binding.bindCatalog()
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                (application as SongbookApplication).update.collect { invalidateOptionsMenu() }
+            }
+        }
     }
 
     private fun ActivityCatalogBinding.bindCatalog() {
@@ -110,13 +116,22 @@ sealed class CatalogActivity : AppCompatActivity() {
         return true
     }
 
+    override fun onPrepareOptionsMenu(menu: Menu): Boolean {
+        menu.findItem(R.id.action_update)?.isVisible = (application as SongbookApplication).update.value != null
+        return super.onPrepareOptionsMenu(menu)
+    }
+
     override fun onOptionsItemSelected(item: MenuItem): Boolean {
         when (item.itemId) {
             android.R.id.home -> startActivity(artistsIntent())
             R.id.action_settings -> startActivity(Intent(this, SettingsActivity::class.java))
             R.id.find_AmDm -> search(SettingsContract.FIND_AMDM)
             R.id.find_5lad -> search(SettingsContract.FIND_5LAD)
-            R.id.action_about -> AboutDialog().show(supportFragmentManager, "about")
+            R.id.action_update, R.id.action_about -> {
+                if (supportFragmentManager.findFragmentByTag("about") == null) {
+                    AboutDialog().show(supportFragmentManager, "about")
+                }
+            }
             else -> return super.onOptionsItemSelected(item)
         }
         return true

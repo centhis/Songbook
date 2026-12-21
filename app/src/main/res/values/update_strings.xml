@@ -1,0 +1,12 @@
+<resources>
+    <string name="update_badge">Доступно обновление Songbook</string>
+    <string name="update_available">Доступна версия %1$s</string>
+    <string name="update_more">Показать полностью</string>
+    <string name="update_action">Обновить</string>
+    <string name="update_progress">Загрузка · %1$d%%</string>
+    <string name="update_verifying">Проверка APK…</string>
+    <string name="update_invalid">Проверка APK не пройдена. Установка отменена.</string>
+    <string name="update_failed">Не удалось загрузить обновление. Проверьте подключение и свободное место.</string>
+    <string name="update_permission">Чтобы обновить Songbook, разрешите установку из этого источника в настройках Android.</string>
+    <string name="update_installer_error">Не удалось открыть установщик Android.</string>
+</resources>

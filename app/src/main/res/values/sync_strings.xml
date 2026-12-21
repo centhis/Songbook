@@ -50,4 +50,5 @@
     <string name="sync_restore_local">Восстановить на телефоне</string>
     <string name="sync_restore_cloud">Восстановить в облаке</string>
     <string name="sync_skip">Пропустить</string>
+    <string name="dropbox_save_failed">Не удалось сохранить вход в Dropbox. После перезапуска проверьте аккаунт.</string>
 </resources>

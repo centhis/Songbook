@@ -3,27 +3,33 @@
 package ru.centhis.songbook.dropbox
 
 import android.content.Context
+import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 import com.dropbox.core.android.Auth
 import com.dropbox.core.json.JsonReadException
 import com.dropbox.core.oauth.DbxCredential
-import ru.centhis.songbook.data.SettingsContract
+import java.io.IOException
+import ru.centhis.songbook.R
 
 abstract class DropboxActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
-        val prefs = getSharedPreferences(SettingsContract.APP_NAME, MODE_PRIVATE)
+        if (!awaitingOAuth && DropboxClientFactory.hasClient()) return
+        val credentials = DropboxCredentials(this)
+        credentials.migrate()
         if (awaitingOAuth) {
             awaitingOAuth = false
             Auth.getDbxCredential()?.let { credential ->
-                prefs.edit().putString(CREDENTIAL, credential.toString()).apply()
+                if (!credentials.save(credential.toString())) {
+                    Toast.makeText(this, R.string.dropbox_save_failed, Toast.LENGTH_LONG).show()
+                }
                 DropboxClientFactory.init(credential)
                 return
             }
         }
         if (!DropboxClientFactory.hasClient()) {
             try {
-                val serialized = prefs.getString(CREDENTIAL, null) ?: return
+                val serialized = credentials.load() ?: return
                 DropboxClientFactory.init(DbxCredential.Reader.readFully(serialized))
             } catch (_: JsonReadException) {
                 forgetDropbox()
@@ -31,6 +37,8 @@ abstract class DropboxActivity : AppCompatActivity() {
                 forgetDropbox()
             } catch (_: ClassCastException) {
                 forgetDropbox()
+            } catch (_: IOException) {
+                // Leave the saved credential available for another attempt.
             }
         }
     }
@@ -39,12 +47,10 @@ abstract class DropboxActivity : AppCompatActivity() {
 
     protected fun forgetDropbox() {
         DropboxClientFactory.clear()
-        getSharedPreferences(SettingsContract.APP_NAME, MODE_PRIVATE)
-            .edit().remove(CREDENTIAL).remove("user-id").apply()
+        DropboxCredentials(this).clear()
     }
 
     companion object {
-        private const val CREDENTIAL = "credential"
         private var awaitingOAuth = false
 
         fun startOAuth2Authentication(context: Context, appKey: String, scope: List<String>?) {

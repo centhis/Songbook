@@ -1,5 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <data-extraction-rules>
     <cloud-backup>
+        <!-- Dropbox credentials live in no_backup. Exclude legacy settings journals too. -->
+        <exclude domain="sharedpref" path="ru.centhis.songbook.xml.bak" />
     </cloud-backup>
+    <device-transfer>
+        <exclude domain="sharedpref" path="ru.centhis.songbook.xml.bak" />
+    </device-transfer>
 </data-extraction-rules>

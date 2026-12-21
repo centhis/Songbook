@@ -1,3 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <full-backup-content>
+    <!-- Dropbox credentials live in no_backup. A legacy settings journal may still contain them. -->
+    <exclude domain="sharedpref" path="ru.centhis.songbook.xml.bak" />
 </full-backup-content>

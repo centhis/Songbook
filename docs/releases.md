@@ -47,6 +47,27 @@ adb shell dumpsys package ru.centhis.songbook.debug | grep versionCode
 
 Ключ подписи для обновления должен совпадать с ключом установленной версии, в том числе для debug. Секреты и ключи хранить вне Git.
 
+## Подпись APK
+
+Для `ru.centhis.songbook` используется ключ `songbook-release` в хранилище PKCS#12. Сертификат RSA 4096 действует до 21 декабря 2076 года. SHA-256 сертификата для сверки с выводом `apksigner` — `efbffd10d99d777b17da560ccdd2e91ed331450d4e0e4c0c79963f9ca485d97a`.
+
+Gradle собирает неподписанный APK. Для подписи укажите в `SONGBOOK_KEYSTORE` путь к хранилищу, а в `SONGBOOK_PASSWORD_FILE` путь к файлу с паролем. Оба файла должны находиться вне репозитория. Сохраните их резервные копии в защищённых местах отдельно друг от друга.
+
+```sh
+set -eu
+./gradlew :app:assembleRelease
+tools="${ANDROID_HOME:?}/build-tools/36.0.0"
+apk=app/build/signed/songbook-release.apk
+mkdir -p app/build/signed
+"$tools/apksigner" sign --ks "${SONGBOOK_KEYSTORE:?}" --ks-key-alias songbook-release \
+  --ks-pass "file:${SONGBOOK_PASSWORD_FILE:?}" --v4-signing-enabled false \
+  --out "$apk" app/build/outputs/apk/release/app-release-unsigned.apk
+"$tools/apksigner" verify --verbose --print-certs "$apk"
+"$tools/zipalign" -c -P 16 4 "$apk"
+```
+
+Перед выпуском сравните поле `Signer #1 certificate SHA-256 digest` с отпечатком выше. Для Google Диска используйте [SHA-1 релизного сертификата](cloud-sync.md). См. [документацию apksigner](https://developer.android.com/tools/apksigner).
+
 ## В разработке · 1.5.0 · код 47
 
 В списках исполнителей и песен временно скрыт пункт «Найти на AmDm.ru». Доработка импорта включена в [бэклог](backlog.md).
@@ -69,7 +90,7 @@ adb shell dumpsys package ru.centhis.songbook.debug | grep versionCode
 
 1. Обновить оба значения версии, проверить изменения формата данных, минимальную ОС и список исправлений.
 2. Выполнить `./gradlew :music:test :app:testDebugUnitTest :app:testDiagnosticUnitTest :app:assembleDebug :app:assembleDiagnostic :app:assembleRelease :app:lintDebug :app:lintDiagnostic :app:lintRelease` и `python3 tools/verify-smart-scroll.py`. Посмотреть отчёты в `app/build/reports`. Отдельно проверить инструментальные тесты на устройстве с разрешённой установкой тестовых APK.
-3. Проверить чистую установку и обновление на обезличенной коллекции по [плану](migration.md). Сравнить идентификаторы, код и версию через `aapt dump badging`. Проверить подпись распространяемого APK через `apksigner verify --print-certs`. Текущая сборка release без ключа выдаёт неподписанный APK.
+3. [Подписать APK и сверить сертификат](#подпись-apk). Проверить чистую установку и обновление на обезличенной коллекции по [плану](migration.md). Сравнить идентификаторы, код и версию через `aapt dump badging`.
 4. После проверки и слияния на `main` создать аннотированный тег `vX.Y.Z` на проверенном коммите. Записать SHA-256, код, изменения и результаты проверки. Выпуск и публикация требуют отдельного решения.
 5. При распространении APK приложить [соответствующие исходники и лицензионные материалы](licensing.md#выпуск-apk-через-github). Проверить доступ к ним по ссылкам из описания выпуска.
 

@@ -5,6 +5,12 @@
 .externalNativeBuild
 .cxx
 local.properties
+*.keystore
+*.jks
+*.p12
+*.pfx
+*.pass
+keystore.properties
 .idea/
 .kotlin/
 build/

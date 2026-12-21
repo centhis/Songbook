@@ -3,6 +3,8 @@
 package ru.centhis.songbook.data
 
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
@@ -76,7 +78,92 @@ class SongLibraryTest {
         val file = directory.resolve("text.txt")
         assertEquals("Am    Dm\n", file.readText())
         assertTrue(runCatching { selected.importSong("Группа*", "Песня? часть 1", "Другой текст") }.isFailure)
+        assertTrue(runCatching {
+            selected.importSong("Группа*", "Песня? часть 1", "Другой текст", file.readText())
+        }.exceptionOrNull() is SongImportNameCollision)
         assertEquals("Am    Dm\n", file.readText())
+    }
+
+    @Test fun repeatImportRequiresConfirmationOfTheCurrentText() = runBlocking {
+        val library = library(temp.root)
+        val directory = library.importSong("Кино", "Звезда", "Am")
+        val guitar = directory.resolve("text.txt")
+        guitar.writeText("Правки пользователя\n")
+        val ukulele = directory.resolve("ukulele.txt").apply { writeText("Укулеле\n") }
+        val prefs = directory.resolve("songPrefs.json").apply { writeText("{}") }
+
+        val conflict = runCatching { library.importSong("Кино", "Звезда", "Dm") }
+            .exceptionOrNull() as SongImportConflict
+        assertEquals("Правки пользователя\n", conflict.existingText)
+        assertEquals(conflict.existingText, guitar.readText())
+
+        guitar.writeText("Новые правки\n")
+        val newerConflict = runCatching { library.importSong("Кино", "Звезда", "Dm", conflict.existingText) }
+            .exceptionOrNull() as SongImportConflict
+        assertEquals("Новые правки\n", newerConflict.existingText)
+        assertEquals(newerConflict.existingText, guitar.readText())
+
+        library.importSong("Кино", "Звезда", "Dm", newerConflict.existingText)
+        assertEquals("Dm\n", guitar.readText())
+        assertEquals("Укулеле\n", ukulele.readText())
+        assertEquals("{}", prefs.readText())
+    }
+
+    @Test fun concurrentFirstImportsCannotReplaceOneAnother() = runBlocking {
+        val library = library(temp.root)
+        val outcomes = listOf("Am", "Dm").map { contents ->
+            async { runCatching { library.importSong("Кино", "Звезда", contents) } }
+        }.awaitAll()
+        assertEquals(1, outcomes.count { it.isSuccess })
+        val conflict = outcomes.mapNotNull { it.exceptionOrNull() }.single() as SongImportConflict
+        val guitar = library.songs.descendant("Кино/Звезда/text.txt")
+        assertEquals(conflict.existingText, guitar.readText())
+    }
+
+    @Test fun openingNewUkuleleDraftDoesNotCreateAFileUntilSaved() = runBlocking {
+        val library = library(temp.root)
+        val directory = library.importSong("Кино", "Звезда", "Am\nСтрока")
+        val item = Item("Звезда", directory.path, "folder")
+        val ukulele = directory.resolve("ukulele.txt")
+        val draft = library.editDraft(item, ukulele = true)
+        assertNull(draft.original)
+        assertEquals("Am\nСтрока\n", draft.text)
+        assertTrue(draft.hasChanges(draft.text))
+        assertFalse(ukulele.exists())
+        assertFalse(library.tracks(library.artists().single()).single().isUkulele)
+
+        library.saveEdit(item, true, draft.original, "Dm\nСтрока")
+        assertEquals("Dm\nСтрока\n", ukulele.readText())
+        assertEquals("Am\nСтрока\n", directory.resolve("text.txt").readText())
+        val reopened = library.editDraft(item, true)
+        assertFalse(reopened.hasChanges(reopened.text))
+    }
+
+    @Test fun savingUkuleleDraftCannotOverwriteAVersionCreatedMeanwhile() = runBlocking {
+        val library = library(temp.root)
+        val directory = library.importSong("Кино", "Звезда", "Am")
+        val item = Item("Звезда", directory.path, "folder")
+        val draft = library.editDraft(item, true)
+        library.saveEdit(item, true, null, "Dm")
+        assertTrue(runCatching { library.saveEdit(item, true, draft.original, "C") }
+            .exceptionOrNull() is SongTextChanged)
+        assertEquals("Dm\n", directory.resolve("ukulele.txt").readText())
+    }
+
+    @Test fun editorPreservesTextChangedSinceItWasOpened() = runBlocking {
+        val library = library(temp.root)
+        val directory = library.importSong("Кино", "Звезда", "Am")
+        val item = Item("Звезда", directory.path, "folder")
+        val guitar = directory.resolve("text.txt")
+        guitar.writeText("Am\r\nСтрока")
+        val draft = library.editDraft(item, false)
+        assertEquals("Am\r\nСтрока", draft.original)
+        assertFalse(draft.hasChanges("Am\nСтрока\n"))
+        assertTrue(draft.hasChanges("Dm\nСтрока\n"))
+        guitar.writeText("C\nСтрока\n")
+        assertTrue(runCatching { library.saveEdit(item, false, draft.original, "Dm\nСтрока") }
+            .exceptionOrNull() is SongTextChanged)
+        assertEquals("C\nСтрока\n", guitar.readText())
     }
 
     @Test fun prepareUsesOnlySelectedLibraryAndPreservesExistingFiles() = runBlocking {

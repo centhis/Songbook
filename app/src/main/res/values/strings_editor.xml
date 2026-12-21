@@ -1,0 +1,10 @@
+<resources>
+    <string name="editor_save_question">Сохранить изменения?</string>
+    <string name="editor_save">Сохранить</string>
+    <string name="editor_discard">Не сохранять</string>
+    <string name="editor_text_changed">Текст песни изменился в библиотеке. Не удалось сохранить ваши правки.</string>
+    <string name="import_replace_question">Заменить существующий текст песни?</string>
+    <string name="import_replace_message">В библиотеке уже есть эта песня. При замене текущий текст и ваши правки будут потеряны.</string>
+    <string name="import_replace">Заменить</string>
+    <string name="import_name_collision">Имя песни уже занято после замены недопустимых символов. Текст не заменён.</string>
+</resources>

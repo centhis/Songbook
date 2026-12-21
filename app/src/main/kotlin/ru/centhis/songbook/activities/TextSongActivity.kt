@@ -244,6 +244,7 @@ class TextSongActivity : AppCompatActivity() {
 
     private fun edit(version: String) {
         leave(Intent(this, EditTextActivity::class.java).putExtra("item", item)
+            .putExtra(EditTextActivity.RETURN_TO_READER, true)
             .putExtra(LibrarySearchActivity.FROM_SEARCH, fromSearch)
             .putExtra(SettingsContract.SONG_VERSION, instrument.version)
             .putExtra(SettingsContract.SONG_EDIT_VERSION, version))

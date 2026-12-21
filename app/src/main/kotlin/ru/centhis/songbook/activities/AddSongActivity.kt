@@ -22,6 +22,8 @@ import ru.centhis.songbook.data.LibraryFile
 import ru.centhis.songbook.data.SearchSongResult
 import ru.centhis.songbook.data.SettingsContract
 import ru.centhis.songbook.data.Song
+import ru.centhis.songbook.data.SongImportConflict
+import ru.centhis.songbook.data.SongImportNameCollision
 import ru.centhis.songbook.data.SongLibrary
 import ru.centhis.songbook.data.SongPreferences
 import ru.centhis.songbook.data.defaultInstrument
@@ -37,6 +39,7 @@ class AddSongActivity : AppCompatActivity() {
     private lateinit var result: SearchSongResult
     private var loadJob: Job? = null
     private var saveJob: Job? = null
+    private var replaceDialog: AlertDialog? = null
     private val fingerings = mutableMapOf<String, String>()
     private var text: String? = null
 
@@ -103,19 +106,19 @@ class AddSongActivity : AppCompatActivity() {
             true
         }
         R.id.add_song_AmDm -> {
-            if (::result.isInitialized && saveJob?.isActive != true) saveSong()
+            if (::result.isInitialized && saveJob?.isActive != true && replaceDialog?.isShowing != true) saveSong()
             true
         }
         else -> super.onOptionsItemSelected(item)
     }
 
-    private fun saveSong() {
+    private fun saveSong(replaceContents: String? = null) {
         val selection = result
         val contents = text ?: return
         saveJob = lifecycleScope.launch {
             try {
                 val directory = SongLibrary.from(this@AddSongActivity).importSong(
-                    selection.artistName, selection.songName, contents
+                    selection.artistName, selection.songName, contents, replaceContents
                 )
                 if (fingerings.isNotEmpty()) {
                     val prefs = SongPreferences.load(directory)
@@ -124,6 +127,15 @@ class AddSongActivity : AppCompatActivity() {
                 showSavedDialog(selection, directory)
             } catch (error: CancellationException) {
                 throw error
+            } catch (conflict: SongImportConflict) {
+                replaceDialog = AlertDialog.Builder(this@AddSongActivity)
+                    .setTitle(R.string.import_replace_question)
+                    .setMessage(R.string.import_replace_message)
+                    .setPositiveButton(R.string.import_replace) { _, _ -> saveSong(conflict.existingText) }
+                    .setNegativeButton(R.string.cancel, null)
+                    .show()
+            } catch (error: SongImportNameCollision) {
+                Toast.makeText(this@AddSongActivity, R.string.import_name_collision, Toast.LENGTH_LONG).show()
             } catch (error: Exception) {
                 Log.e(TAG, "saveSong: ", error)
                 sendSongError(this@AddSongActivity, "saveSong: $error")
@@ -147,6 +159,7 @@ class AddSongActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
+        replaceDialog?.dismiss()
         loadJob?.cancel()
         super.onDestroy()
     }

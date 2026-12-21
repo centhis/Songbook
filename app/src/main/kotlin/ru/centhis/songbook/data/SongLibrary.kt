@@ -3,6 +3,8 @@
 package ru.centhis.songbook.data
 
 import android.content.Context
+import java.io.IOException
+import java.util.regex.Pattern
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
@@ -11,6 +13,18 @@ internal val libraryWrites = Dispatchers.IO.limitedParallelism(1)
 
 internal val LibraryFile.isSongText: Boolean
     get() = isFile && (name == SettingsContract.GUITAR_TEXT_FILE || name == SettingsContract.UKULELE_TEXT_FILE)
+
+internal class SongEditDraft(val original: String?, source: String) {
+    val text = buildString { source.reader().buffered().forEachLine { appendLine(it) } }
+
+    fun hasChanges(edited: String) = original == null || edited != text
+}
+
+internal class SongTextChanged : IOException("Song text changed while editing")
+
+internal class SongImportConflict(val existingText: String) : IOException("Song text already exists")
+
+internal class SongImportNameCollision : IOException("Name already in use")
 
 class SongLibrary internal constructor(val root: LibraryFile) {
     companion object {
@@ -81,16 +95,40 @@ class SongLibrary internal constructor(val root: LibraryFile) {
             isUkulele = SettingsContract.UKULELE_TEXT_FILE in names)
     }
 
-    suspend fun importSong(artist: String, title: String, contents: String): LibraryFile =
+    internal suspend fun editDraft(item: Item, ukulele: Boolean): SongEditDraft = withContext(libraryWrites) {
+        val target = textFile(item, ukulele)
+        val original = if (ukulele && !target.exists()) null else target.readText()
+        val source = original ?: textFile(item, false).readText()
+        SongEditDraft(original, source)
+    }
+
+    internal suspend fun saveEdit(item: Item, ukulele: Boolean, original: String?, edited: String) =
+        withContext(libraryWrites) {
+            val target = textFile(item, ukulele)
+            val current = if (target.exists()) target.readText() else null
+            if (current != original) throw SongTextChanged()
+            target.write(replace = original != null) { Song.write(it, LINE_SEPARATOR.split(edited).toList()) }
+        }
+
+    private fun textFile(item: Item, ukulele: Boolean): LibraryFile = file(item).resolve(
+        if (ukulele) SettingsContract.UKULELE_TEXT_FILE else SettingsContract.GUITAR_TEXT_FILE,
+    )
+
+    suspend fun importSong(artist: String, title: String, contents: String, replaceContents: String? = null): LibraryFile =
         withContext(libraryWrites) {
             val artistFolder = phonePath(artist.replace("/", ""))
             val titleFolder = phonePath(title.replace("/", ""))
             val directory = songs.resolve(artistFolder).resolve(titleFolder)
             directory.mkdirs()
+            val target = directory.resolve(SettingsContract.GUITAR_TEXT_FILE)
+            val exists = target.exists()
             // Sanitized names can collide with an unrelated song already on the phone.
-            directory.resolve(SettingsContract.GUITAR_TEXT_FILE).writeText(
-                "$contents\n", replace = artistFolder == artist && titleFolder == title
-            )
+            if (exists) {
+                if (artistFolder != artist || titleFolder != title) throw SongImportNameCollision()
+                val current = target.readText()
+                if (current != replaceContents) throw SongImportConflict(current)
+            }
+            target.writeText("$contents\n", replace = exists)
             directory
         }
 
@@ -103,3 +141,5 @@ class SongLibrary internal constructor(val root: LibraryFile) {
         empty
     }
 }
+
+private val LINE_SEPARATOR = Pattern.compile("\n")

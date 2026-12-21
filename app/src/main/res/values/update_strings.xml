@@ -9,4 +9,9 @@
     <string name="update_failed">Не удалось загрузить обновление. Проверьте подключение и свободное место.</string>
     <string name="update_permission">Чтобы обновить Songbook, разрешите установку из этого источника в настройках Android.</string>
     <string name="update_installer_error">Не удалось открыть установщик Android.</string>
+    <string name="update_check">Проверить обновления</string>
+    <string name="update_checking">Проверяем обновления…</string>
+    <string name="update_none">Доступных обновлений нет.</string>
+    <string name="update_offline">Нет связи с GitHub. Проверьте подключение к интернету.</string>
+    <string name="update_check_failed">Не удалось проверить обновления. Повторите позже.</string>
 </resources>

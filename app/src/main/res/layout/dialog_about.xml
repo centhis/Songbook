@@ -28,6 +28,24 @@
             android:layout_marginTop="2dp"
             android:textAppearance="@style/SettingsDetail" />
 
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/checkUpdates"
+            style="@style/Widget.MaterialComponents.Button.TextButton"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:minHeight="48dp"
+            android:text="@string/update_check"
+            android:textAllCaps="false"
+            android:visibility="gone" />
+
+        <TextView
+            android:id="@+id/checkResult"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:accessibilityLiveRegion="polite"
+            android:textAppearance="@style/SettingsDetail"
+            android:visibility="gone" />
+
         <LinearLayout
             android:id="@+id/updateCard"
             android:layout_width="match_parent"

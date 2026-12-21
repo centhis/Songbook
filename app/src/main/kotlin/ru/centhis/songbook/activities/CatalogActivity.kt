@@ -19,6 +19,8 @@ import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import java.io.IOException
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import ru.centhis.songbook.R
 import ru.centhis.songbook.SongbookApplication
@@ -86,7 +88,10 @@ sealed class CatalogActivity : AppCompatActivity() {
         binding.bindCatalog()
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
-                (application as SongbookApplication).update.collect { invalidateOptionsMenu() }
+                (application as SongbookApplication).updates.state
+                    .map { it.release != null }
+                    .distinctUntilChanged()
+                    .collect { invalidateOptionsMenu() }
             }
         }
     }
@@ -117,7 +122,7 @@ sealed class CatalogActivity : AppCompatActivity() {
     }
 
     override fun onPrepareOptionsMenu(menu: Menu): Boolean {
-        menu.findItem(R.id.action_update)?.isVisible = (application as SongbookApplication).update.value != null
+        menu.findItem(R.id.action_update)?.isVisible = (application as SongbookApplication).updates.state.value.release != null
         return super.onPrepareOptionsMenu(menu)
     }
 

@@ -20,24 +20,29 @@ import androidx.lifecycle.repeatOnLifecycle
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import java.io.IOException
 import java.text.NumberFormat
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import ru.centhis.songbook.BuildConfig
 import ru.centhis.songbook.R
 import ru.centhis.songbook.SongbookApplication
 import ru.centhis.songbook.data.SongLibrary
 import ru.centhis.songbook.databinding.DialogAboutBinding
+import ru.centhis.songbook.update.CheckStatus
 import ru.centhis.songbook.update.DownloadState
 import ru.centhis.songbook.update.REPOSITORY
 import ru.centhis.songbook.update.Release
+import ru.centhis.songbook.update.UpdateCheck
 import ru.centhis.songbook.update.UpdateDownload
 import ru.centhis.songbook.update.installIntent
 
 class AboutDialog : DialogFragment() {
     private val download by lazy { ViewModelProvider(this)[UpdateDownload::class.java] }
-    private val update get() = (requireActivity().application as SongbookApplication).update
+    private val app get() = requireActivity().application as SongbookApplication
+    private val update get() = app.updates.state
     private val permission = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
         if (requireContext().packageManager.canRequestPackageInstalls()) {
-            update.value?.let(download::start)
+            update.value.release?.let(download::start)
         } else {
             download.fail(R.string.update_permission)
         }
@@ -73,8 +78,10 @@ class AboutDialog : DialogFragment() {
     }
 
     private fun DialogAboutBinding.bindUpdates() {
+        checkUpdates.isVisible = BuildConfig.BUILD_TYPE == "release"
+        checkUpdates.setOnClickListener { app.refreshUpdates() }
         updateButton.setOnClickListener {
-            val release = update.value ?: return@setOnClickListener
+            val release = update.value.release ?: return@setOnClickListener
             if (BuildConfig.BUILD_TYPE != "release") return@setOnClickListener
             try {
                 if (requireContext().packageManager.canRequestPackageInstalls()) {
@@ -91,10 +98,30 @@ class AboutDialog : DialogFragment() {
         }
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.RESUMED) {
-                launch { update.collect { showRelease(it) } }
+                launch { update.map { it.release }.distinctUntilChanged().collect { showRelease(it) } }
+                launch { update.collect { showCheck(it) } }
                 launch { download.state.collect { showDownload(it) } }
             }
         }
+    }
+
+    private fun DialogAboutBinding.showAvailability(status: CheckStatus, download: DownloadState) {
+        val idle = status != CheckStatus.CHECKING && download !is DownloadState.Downloading
+        checkUpdates.isEnabled = idle
+        updateButton.isEnabled = idle
+    }
+
+    private fun DialogAboutBinding.showCheck(check: UpdateCheck) {
+        showAvailability(check.status, download.state.value)
+        val message = when (check.status) {
+            CheckStatus.IDLE -> null
+            CheckStatus.CHECKING -> R.string.update_checking
+            CheckStatus.COMPLETE -> if (check.release == null) R.string.update_none else null
+            CheckStatus.UNREACHABLE -> R.string.update_offline
+            CheckStatus.FAILED -> R.string.update_check_failed
+        }
+        checkResult.isVisible = message != null
+        if (message != null) checkResult.setText(message)
     }
 
     private fun DialogAboutBinding.showRelease(release: Release?) {
@@ -113,9 +140,9 @@ class AboutDialog : DialogFragment() {
     }
 
     private fun DialogAboutBinding.showDownload(state: DownloadState) {
+        showAvailability(update.value.status, state)
         updateError.isVisible = state is DownloadState.Failed
         if (state is DownloadState.Failed) updateError.setText(state.message)
-        updateButton.isEnabled = state !is DownloadState.Downloading
         updateButton.text = when {
             state !is DownloadState.Downloading -> getString(R.string.update_action)
             state.percent == 100 -> getString(R.string.update_verifying)

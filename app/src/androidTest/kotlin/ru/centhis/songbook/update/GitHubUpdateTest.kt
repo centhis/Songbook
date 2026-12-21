@@ -9,6 +9,7 @@ import android.widget.TextView
 import androidx.test.core.app.ActivityScenario
 import androidx.test.platform.app.InstrumentationRegistry
 import java.io.IOException
+import java.net.UnknownHostException
 import org.json.JSONObject
 import org.junit.Assert.*
 import org.junit.Assume.assumeNotNull
@@ -38,10 +39,10 @@ class GitHubUpdateTest {
         }
         data.getJSONArray("assets").getJSONObject(0).put("state", "starter")
         assertNull(GitHubReleases.parse(data.toString(), "1.5.0"))
-        app.checkForUpdate { throw IOException("offline") }
-        assertNull(app.update.value)
-        app.checkForUpdate { GitHubReleases.parse("{}", "1.5.0") }
-        assertNull(app.update.value)
+        app.updates.check { throw IOException("offline") }
+        assertNull(app.updates.state.value.release)
+        app.updates.check { GitHubReleases.parse("{}", "1.5.0") }
+        assertNull(app.updates.state.value.release)
     }
 
     @Suppress("DEPRECATION")
@@ -76,12 +77,12 @@ class GitHubUpdateTest {
 
     @Test fun lateResponseShowsBadgeAndOpensAboutWithoutStartingInstallation() {
         assumeNotNull(LibraryLocation.selected(app))
-        app.checkForUpdate { null }
+        app.updates.check { null }
         try {
             ActivityScenario.launch(MainActivity::class.java).use { scenario ->
                 scenario.onActivity { activity ->
                     assertNull(activity.findViewById<View>(R.id.action_update))
-                    app.checkForUpdate { GitHubReleases.parse(metadata, "1.5.0") }
+                    app.updates.check { GitHubReleases.parse(metadata, "1.5.0") }
                 }
                 scenario.awaitBadge(true)
                 scenario.onActivity { activity ->
@@ -98,17 +99,28 @@ class GitHubUpdateTest {
                     assertTrue(dialog.requireViewById<TextView>(R.id.updateTitle).text.contains("1.5.1"))
                     assertEquals("Улучшен поиск", dialog.requireViewById<TextView>(R.id.releaseNotes).text)
                     assertTrue(dialog.requireViewById<View>(R.id.updateButton).isShown)
-                    app.checkForUpdate { null }
+                    app.updates.check { throw UnknownHostException() }
+                }
+                instrumentation.waitForIdleSync()
+                scenario.onActivity { activity ->
+                    val dialog = (activity.supportFragmentManager.findFragmentByTag("about") as AboutDialog).requireDialog()
+                    assertEquals(activity.getString(R.string.update_offline), dialog.requireViewById<TextView>(R.id.checkResult).text)
+                    assertTrue(dialog.requireViewById<View>(R.id.updateButton).isEnabled)
+                    assertTrue(activity.requireViewById<View>(R.id.action_update).isShown)
+                    app.updates.check { null }
                 }
                 scenario.awaitBadge(false)
                 scenario.onActivity { activity ->
                     val about = activity.supportFragmentManager.findFragmentByTag("about") as AboutDialog
                     assertFalse(about.requireDialog().requireViewById<View>(R.id.updateCard).isShown)
+                    val result = about.requireDialog().requireViewById<TextView>(R.id.checkResult)
+                    assertTrue(result.isShown)
+                    assertEquals(activity.getString(R.string.update_none), result.text)
                     assertNull(activity.findViewById<View>(R.id.action_update))
                 }
             }
         } finally {
-            app.checkForUpdate { null }
+            app.updates.check { null }
         }
     }
 }

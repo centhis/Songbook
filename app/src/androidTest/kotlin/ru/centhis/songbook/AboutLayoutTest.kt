@@ -4,6 +4,7 @@ package ru.centhis.songbook
 
 import android.content.res.Configuration
 import android.view.LayoutInflater
+import android.view.View
 import android.view.View.MeasureSpec
 import androidx.appcompat.view.ContextThemeWrapper
 import androidx.test.platform.app.InstrumentationRegistry
@@ -25,11 +26,16 @@ class AboutLayoutTest {
                 with(binding) {
                     version.text = context.getString(R.string.about_version, BuildConfig.VERSION_NAME, BuildConfig.VERSION_CODE)
                     songCount.text = "1 234"
+                    checkUpdates.visibility = View.VISIBLE
+                    checkResult.visibility = View.VISIBLE
+                    checkResult.setText(R.string.update_offline)
                     root.measure(
                         MeasureSpec.makeMeasureSpec((300 * density).toInt(), MeasureSpec.EXACTLY),
                         MeasureSpec.makeMeasureSpec((420 * density).toInt(), MeasureSpec.AT_MOST)
                     )
                     root.layout(0, 0, root.measuredWidth, root.measuredHeight)
+                    assertTrue(checkUpdates.height >= 48 * density && checkUpdates.bottom <= checkResult.top)
+                    assertTrue(checkResult.lineCount > 0)
                     assertTrue(countLabel.width > 0 && countLabel.right <= songCount.left)
                     assertTrue(songCount.lineCount == 1)
                     assertTrue(repository.width > 0 && repository.right <= close.left)

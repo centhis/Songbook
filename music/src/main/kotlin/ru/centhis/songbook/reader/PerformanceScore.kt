@@ -61,7 +61,8 @@ data class PrintedLine(val words: IntRange, val top: Int, val bottom: Int)
 class ScoreLayout(val lines: List<PrintedLine>, private val contentHeight: Int) {
     fun line(word: Int): Int = lines.indexOfFirst { word in it.words }.coerceAtLeast(0)
 
-    fun target(score: PerformanceScore, predicted: Double, msPerSyllable: Double, scroll: Int, height: Int): Double {
+    fun target(score: PerformanceScore, predicted: Double, msPerSyllable: Double, scroll: Int, height: Int,
+               edgeFactor: Double? = null): Double {
         if (lines.isEmpty() || height <= 0 || msPerSyllable <= 0) return 0.0
         val first = line(predicted.toInt())
         val end = minOf(lines.size, first + C.lookaheadRows)
@@ -69,6 +70,7 @@ class ScoreLayout(val lines: List<PrintedLine>, private val contentHeight: Int) 
         val bottom = lines.getOrNull(end)?.top ?: contentHeight
         val count = score.starts[lines[end - 1].words.last + 1] - score.starts[row.words.first]
         val base = (bottom - row.top).coerceAtLeast(0) * 1000.0 / (count.coerceAtLeast(1) * msPerSyllable)
+        if (edgeFactor != null) return base * edgeFactor
         val error = ((row.top + row.bottom) / 2.0 - scroll) / height - 0.5
         return base * (1.0 + error.coerceIn(-C.maxCorrection, C.maxCorrection))
     }

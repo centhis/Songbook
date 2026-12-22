@@ -6,7 +6,7 @@ import kotlin.math.abs
 import ru.centhis.songbook.reader.ScrollConfig as C
 
 data class Hypothesis(val text: String, val final: Boolean)
-data class LyricMatch(val index: Int, val phrase: String, val confirmed: Boolean)
+data class LyricMatch(val index: Int, val phrase: String, val confirmed: Boolean, val firstIndex: Int = index)
 
 /**
  * Online max-product Viterbi in log space. Each beam entry is the best path
@@ -112,6 +112,6 @@ class PerformancePosition(private val score: PerformanceScore) {
         lastReported = index
         lastReportTime = activeMs
         val from = tokens[(path.end - path.exactRun.coerceIn(1, C.maxPhrase) + 1).coerceAtLeast(0)].word
-        return LyricMatch(index, score.words.subList(from, index + 1).joinToString(" "), path.exactRun >= C.anchorRun && from != index)
+        return LyricMatch(index, score.words.subList(from, index + 1).joinToString(" "), path.exactRun >= C.anchorRun && from != index, from)
     }
 }

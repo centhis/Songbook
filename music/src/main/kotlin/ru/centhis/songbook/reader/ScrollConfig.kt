@@ -41,9 +41,16 @@ object ScrollConfig {
     const val fastestTempoRatio = 0.5
     const val micBufferBlocks = 10
     const val micPollMs = 20L
+    const val startupBufferMs = 5000L
+    const val firstPartialMs = 800L
     const val maxTempoStep = 0.10
     const val lookaheadRows = 4
     const val maxCorrection = 0.30
+    const val edgeRows = 2
+    const val edgeWords = 3
+    const val edgeCorrection = 0.65
+    const val edgeHoldMs = 4000L
+    const val edgeSmoothingMs = 500.0
     const val smoothingMs = 1000.0
     const val maxFrameMs = 50L
     const val coastMs = 1000L

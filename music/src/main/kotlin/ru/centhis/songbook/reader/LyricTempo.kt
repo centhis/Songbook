@@ -40,6 +40,7 @@ class LyricTempo(val score: PerformanceScore, start: Int) {
     private var confirmed = 0
     private var singing = false
     private val onset = arrayOfNulls<Hypothesis>(C.streams)
+    private val receivedAt = LongArray(C.streams)
     private var previousGain = 0.0
 
     fun step(time: Long, classification: Classification?, observations: List<Hypothesis?>): PerformanceFrame {
@@ -88,16 +89,23 @@ class LyricTempo(val score: PerformanceScore, start: Int) {
     }
 
     private fun matchVoice(observations: List<Hypothesis?>): LyricMatch? {
-        if (confirmed == 0) {
+        // An initial partial can precede the trailing acoustic window. Vosk
+        // won't send it again until it changes. Never reuse instrumental input.
+        val starting = lastVoice == null && voice.sound == Sound.NOISE
+        if (confirmed == 0 && !starting) {
             onset.fill(null)
             return null
         }
-        // Vosk emits a partial only when it changes. Keep one revision per
-        // channel during the short wait for acoustic confirmation.
         observations.forEachIndexed { channel, result ->
-            if (result != null) onset[channel] = result
+            if (result != null) {
+                onset[channel] = result.takeUnless { starting && it.final }
+                receivedAt[channel] = lastTime
+            }
         }
         if (!singing) return null
+        for (i in onset.indices) {
+            if (lastTime - receivedAt[i] > C.firstPartialMs) onset[i] = null
+        }
         val readings = onset.filterNotNull()
         onset.fill(null)
         return decoder.step(readings, window, score.position(cursor), activeMs, tempo)
@@ -134,6 +142,7 @@ class LyricTempo(val score: PerformanceScore, start: Int) {
 class ScrollMotor {
     var speed = 0.0
         private set
+    private val edges = EdgeTracker()
     private var cruise = 0.0
     private var previous: Long? = null
     private var fraction = 0.0
@@ -142,15 +151,18 @@ class ScrollMotor {
                 scroll: Int, height: Int): Int {
         val dt = (now - (previous ?: now)).coerceIn(0, C.maxFrameMs)
         previous = now
+        val edge = edges.update(frame, layout, scroll, height)
         if (frame.gain <= 0 || frame.msPerSyllable == 0.0) {
             speed = 0.0
             cruise = 0.0
             return 0
         }
         if (frame.voice.sound == Sound.SINGING && frame.state != Motion.SLOWING) {
-            val target = layout.target(score, frame.predicted, frame.msPerSyllable, scroll, height)
-            val step = maxOf(cruise, target) * dt / C.smoothingMs
-            cruise += (target - cruise) * (1 - exp(-dt / C.smoothingMs))
+            val reference = if (edge != null) frame.position?.toDouble() ?: frame.predicted else frame.predicted
+            val target = layout.target(score, reference, frame.msPerSyllable, scroll, height, edge?.factor)
+            val smoothing = if (edge == null) C.smoothingMs else C.edgeSmoothingMs
+            val step = maxOf(cruise, target) * dt / smoothing
+            cruise += (target - cruise) * (1 - exp(-dt / smoothing))
             speed = minOf(cruise, speed + step)
         } else {
             speed = minOf(speed, cruise * frame.gain)

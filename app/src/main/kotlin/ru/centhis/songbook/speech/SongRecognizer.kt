@@ -3,6 +3,7 @@
 package ru.centhis.songbook.speech
 
 import android.annotation.SuppressLint
+import android.content.Context
 import android.content.res.AssetManager
 import android.media.AudioFormat
 import android.media.AudioRecord
@@ -11,6 +12,9 @@ import com.sun.jna.NativeLibrary
 import java.io.File
 import java.io.IOException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.sync.Mutex
@@ -32,64 +36,84 @@ import ru.centhis.songbook.reader.SongVocabulary
 import ru.centhis.songbook.reader.Sound
 import ru.centhis.songbook.reader.VocalSignal
 
-internal class SongRecognizer(private val assets: AssetManager) {
-    @SuppressLint("MissingPermission")
+internal class SongRecognizer(private val context: Context) {
     suspend fun listen(
-        directory: File,
+        language: SpeechLanguage,
         tempo: LyricTempo,
         onReady: () -> Unit,
         onSamples: suspend (ShortArray, Analysis) -> Unit,
     ): Unit = microphone.withLock {
         withContext(Dispatchers.IO) {
-            withAnalyzer(assets, directory, tempo) { analyzer ->
+            // Start capturing on the user's tap, including during first-use extraction.
+            // Bounded FIFO, no disk spool. Cancelling the reader releases the mic
+            // even while the native model constructor is still running.
+            val blocks = Channel<ShortArray>((C.startupBufferMs / C.blockMs).toInt())
+            val input = launch { capture(blocks, onReady) }
+            try {
+                val directory = SpeechModels.prepare(context, language)
                 ensureActive()
-                val minimum = AudioRecord.getMinBufferSize(
-                    SAMPLE_RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT
-                )
-                if (minimum <= 0) throw IOException("Unsupported microphone format: $minimum")
-                val recorder = AudioRecord.Builder()
-                    .setAudioSource(MediaRecorder.AudioSource.VOICE_RECOGNITION)
-                    .setAudioFormat(AudioFormat.Builder()
-                        .setSampleRate(SAMPLE_RATE)
-                        .setChannelMask(AudioFormat.CHANNEL_IN_MONO)
-                        .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
-                        .build())
-                    .setBufferSizeInBytes(maxOf(minimum, CHUNK_SAMPLES * Short.SIZE_BYTES * C.micBufferBlocks))
-                    .build()
-                try {
-                    if (recorder.state != AudioRecord.STATE_INITIALIZED) {
-                        throw IOException("Microphone initialization failed")
-                    }
-                    ensureActive()
-                    recorder.startRecording()
-                    if (recorder.recordingState != AudioRecord.RECORDSTATE_RECORDING) {
-                        throw IOException("Microphone start failed")
-                    }
-                    withContext(Dispatchers.Main.immediate) { onReady() }
-                    val samples = ShortArray(CHUNK_SAMPLES)
-                    var received = 0
-                    while (true) {
+                withAnalyzer(context.assets, directory, tempo) { analyzer ->
+                    for (samples in blocks) {
                         ensureActive()
-                        // Polling a nonblocking read lets cancellation release the microphone promptly.
-                        val count = recorder.read(
-                            samples, received, samples.size - received, AudioRecord.READ_NON_BLOCKING
-                        )
-                        if (count < 0) throw IOException("Microphone read failed: $count")
-                        received += count
-                        if (received == samples.size) {
-                            onSamples(samples, analyzer.process(samples))
-                            received = 0
-                        } else {
-                            delay(C.micPollMs)
-                        }
-                    }
-                } finally {
-                    try {
-                        if (recorder.recordingState == AudioRecord.RECORDSTATE_RECORDING) recorder.stop()
-                    } finally {
-                        recorder.release()
+                        onSamples(samples, analyzer.process(samples))
                     }
                 }
+            } finally {
+                input.cancel()
+                blocks.cancel()
+            }
+        }
+    }
+
+    @SuppressLint("MissingPermission")
+    private suspend fun capture(blocks: Channel<ShortArray>, onReady: () -> Unit) {
+        currentCoroutineContext().ensureActive()
+        val minimum = AudioRecord.getMinBufferSize(
+            SAMPLE_RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT
+        )
+        if (minimum <= 0) throw IOException("Unsupported microphone format: $minimum")
+        val recorder = AudioRecord.Builder()
+            .setAudioSource(MediaRecorder.AudioSource.VOICE_RECOGNITION)
+            .setAudioFormat(AudioFormat.Builder()
+                .setSampleRate(SAMPLE_RATE)
+                .setChannelMask(AudioFormat.CHANNEL_IN_MONO)
+                .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+                .build())
+            .setBufferSizeInBytes(maxOf(minimum, CHUNK_SAMPLES * Short.SIZE_BYTES * C.micBufferBlocks))
+            .build()
+        try {
+            if (recorder.state != AudioRecord.STATE_INITIALIZED) {
+                throw IOException("Microphone initialization failed")
+            }
+            currentCoroutineContext().ensureActive()
+            recorder.startRecording()
+            if (recorder.recordingState != AudioRecord.RECORDSTATE_RECORDING) {
+                throw IOException("Microphone start failed")
+            }
+            withContext(Dispatchers.Main.immediate) { onReady() }
+            var samples = ShortArray(CHUNK_SAMPLES)
+            var received = 0
+            while (true) {
+                currentCoroutineContext().ensureActive()
+                // Polling a nonblocking read lets cancellation release the microphone promptly.
+                val count = recorder.read(
+                    samples, received, samples.size - received, AudioRecord.READ_NON_BLOCKING
+                )
+                if (count < 0) throw IOException("Microphone read failed: $count")
+                received += count
+                if (received == samples.size) {
+                    blocks.send(samples)
+                    samples = ShortArray(CHUNK_SAMPLES)
+                    received = 0
+                } else {
+                    delay(C.micPollMs)
+                }
+            }
+        } finally {
+            try {
+                if (recorder.recordingState == AudioRecord.RECORDSTATE_RECORDING) recorder.stop()
+            } finally {
+                recorder.release()
             }
         }
     }
@@ -153,7 +177,7 @@ internal class SongAnalyzer(
     private val buffer = ShortArray(CHUNK_SAMPLES)
     private var window = tempo.window
     private var samplesRead = 0L
-    private var paused = true
+    private var paused = false
 
     fun process(samples: ShortArray): Analysis {
         require(samples.size == CHUNK_SAMPLES)

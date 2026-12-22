@@ -20,6 +20,23 @@ class LyricTempoTest {
         return step(2400, vocals, "song3 song4")
     }
 
+    @Test fun startupRetainsRecentPartialUntilTwoAcousticConfirmations() {
+        val partial = Hypothesis("song0", false)
+        val noise = Classification(Sound.NOISE, .7)
+        assertNull(tempo.step(200, noise, listOf(partial)).match)
+        assertNull(tempo.step(400, vocals, emptyList()).match)
+        assertEquals(0, tempo.step(600, vocals, emptyList()).match?.index)
+        assertNull(tempo.step(800, vocals, emptyList()).match)
+    }
+
+    @Test fun startupDiscardsStaleOrRetractedWords() {
+        val noise = Classification(Sound.NOISE, .8)
+        tempo.step(200, noise, listOf(Hypothesis("song0", false)))
+        tempo.step(1600, noise, listOf(null, Hypothesis("song1", false)))
+        tempo.step(1800, vocals, listOf(null, Hypothesis("", false)))
+        assertNull(tempo.step(2000, vocals, emptyList()).match)
+    }
+
     @Test fun unchangedPartialIsAvailableOnlyWhenAcousticsConfirmSinging() {
         // Vosk sends a changed partial only once, even if the next frame confirms it.
         val partial = Hypothesis("song0 song1", false)

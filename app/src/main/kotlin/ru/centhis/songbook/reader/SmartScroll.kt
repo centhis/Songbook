@@ -21,7 +21,6 @@ import ru.centhis.songbook.R
 import ru.centhis.songbook.databinding.ActivityTextSongBinding
 import ru.centhis.songbook.speech.SongRecognizer
 import ru.centhis.songbook.speech.SpeechLanguage
-import ru.centhis.songbook.speech.SpeechModels
 
 internal class SmartScroll(
     private val activity: AppCompatActivity,
@@ -82,7 +81,6 @@ internal class SmartScroll(
         val loading = message(R.string.smart_loading)
         session = activity.lifecycleScope.launch {
             try {
-                val directory = SpeechModels.prepare(activity.applicationContext, language)
                 val score = PerformanceScore(lyrics, LyricLanguage.valueOf(language.name))
                 val tempo = LyricTempo(score, highlight.visibleWords().first.coerceIn(lyrics.indices))
                 val motor = ScrollMotor()
@@ -100,7 +98,7 @@ internal class SmartScroll(
                 try {
                     withContext(Dispatchers.IO) {
                         recordings?.openRecording(language.name).use { recording ->
-                            SongRecognizer(activity.assets).listen(directory, tempo, onReady = {
+                            SongRecognizer(activity.applicationContext).listen(language, tempo, onReady = {
                                 loading.cancel()
                                 if (recording != null) panel?.recordingStarted()
                             }) { samples, result ->

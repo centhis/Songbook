@@ -22,4 +22,4 @@ internal interface DiagnosticPanel {
     fun clear()
 }
 
-internal data class ScrollMetrics(val frame: PerformanceFrame, val scrollY: Int, val height: Int, val speed: Double)
+internal data class ScrollMetrics(val analysis: Analysis, val scrollY: Int, val height: Int, val speed: Double)

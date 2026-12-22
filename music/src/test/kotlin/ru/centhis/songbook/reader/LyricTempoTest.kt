@@ -20,6 +20,29 @@ class LyricTempoTest {
         return step(2400, vocals, "song3 song4")
     }
 
+    @Test fun unchangedPartialIsAvailableOnlyWhenAcousticsConfirmSinging() {
+        // Vosk sends a changed partial only once, even if the next frame confirms it.
+        val partial = Hypothesis("song0 song1", false)
+        assertNull(tempo.step(200, vocals, listOf(partial)).match)
+        assertNull(tempo.step(300, null, emptyList()).position)
+        val confirmed = tempo.step(400, vocals, emptyList())
+        assertEquals(1, confirmed.match?.index)
+        assertEquals(0.0, confirmed.msPerSyllable, 0.0)
+        assertNull(tempo.step(500, null, emptyList()).match)
+    }
+
+    @Test fun aRejectedOnsetCannotLeakIntoTheNextPhrase() {
+        step(200, vocals, "song0 song1")
+        step(400, guitar, "song2 song3")
+        tempo.step(600, vocals, emptyList())
+        assertNull(tempo.step(800, vocals, emptyList()).position)
+    }
+
+    @Test fun revisedWordsSupersedeTheTentativePartial() {
+        step(200, vocals, "song0 song1")
+        assertEquals(2, step(400, vocals, "song2").match?.index)
+    }
+
     @Test fun onlyAcousticsCanStartOrResumeAndVoiceLossFreezesAfterTwoSeconds() {
         val waiting = step(100, guitar, "song1 song2 song3")
         assertEquals(Motion.WAITING, waiting.state)

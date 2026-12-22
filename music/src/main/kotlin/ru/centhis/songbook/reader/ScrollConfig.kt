@@ -51,6 +51,8 @@ object ScrollConfig {
     const val clearMs = 2000L
     const val voiceThreshold = 0.55
     const val sustainThreshold = 0.425
+    const val retryMaxInstrument = 0.20
+    const val retryRms = 0.006
     const val consecutiveVoice = 2
     const val bassHz = 220
     const val fftSize = 1024

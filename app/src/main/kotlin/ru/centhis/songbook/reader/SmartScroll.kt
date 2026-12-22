@@ -116,7 +116,7 @@ internal class SmartScroll(
                                         markedAt = null
                                     }
                                     panel?.update(result, motor.speed)
-                                    if (recording != null) ScrollMetrics(frame, scroll.scrollY, scroll.height, motor.speed)
+                                    if (recording != null) ScrollMetrics(result, scroll.scrollY, scroll.height, motor.speed)
                                     else null
                                 }
                                 if (metrics != null) recording?.append(samples, metrics)

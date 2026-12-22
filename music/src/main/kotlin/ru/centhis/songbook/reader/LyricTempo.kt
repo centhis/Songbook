@@ -39,9 +39,10 @@ class LyricTempo(val score: PerformanceScore, start: Int) {
     private var cursor = score.starts[start].toDouble()
     private var confirmed = 0
     private var singing = false
+    private val onset = arrayOfNulls<Hypothesis>(C.streams)
     private var previousGain = 0.0
 
-    fun step(time: Long, classification: Classification?, observations: List<Hypothesis>): PerformanceFrame {
+    fun step(time: Long, classification: Classification?, observations: List<Hypothesis?>): PerformanceFrame {
         require(time >= lastTime)
         val dt = time - lastTime
         lastTime = time
@@ -65,7 +66,7 @@ class LyricTempo(val score: PerformanceScore, start: Int) {
             cursor = minOf(score.starts.last().toDouble(), cursor + dt / tempo)
         }
         previousGain = gain
-        val match = if (singing) decoder.step(observations, window, score.position(cursor), activeMs, tempo) else null
+        val match = matchVoice(observations)
         if (match != null) {
             lastIndex = match.index
             if (match.confirmed || !search.recovering) lastMatchMs = activeMs
@@ -84,6 +85,22 @@ class LyricTempo(val score: PerformanceScore, start: Int) {
         }
         return PerformanceFrame(time, voice, state, predicted, lastIndex, match, window,
             if (measured) tempo else 0.0, gain)
+    }
+
+    private fun matchVoice(observations: List<Hypothesis?>): LyricMatch? {
+        if (confirmed == 0) {
+            onset.fill(null)
+            return null
+        }
+        // Vosk emits a partial only when it changes. Keep one revision per
+        // channel during the short wait for acoustic confirmation.
+        observations.forEachIndexed { channel, result ->
+            if (result != null) onset[channel] = result
+        }
+        if (!singing) return null
+        val readings = onset.filterNotNull()
+        onset.fill(null)
+        return decoder.step(readings, window, score.position(cursor), activeMs, tempo)
     }
 
     private fun measureTempo(match: LyricMatch) {

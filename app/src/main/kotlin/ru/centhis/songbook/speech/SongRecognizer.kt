@@ -177,7 +177,7 @@ internal class SongAnalyzer(
         bassCut.process(samples, samples.size, buffer)
         val high = streams[2].accept(buffer, samples.size)
         val raw = listOf(main, filtered, high)
-        val frame = tempo.step(time, voice, raw.filterNotNull())
+        val frame = tempo.step(time, voice, raw)
         if (frame.state == Motion.PAUSED && voice != null && voice.sound != Sound.SINGING) paused = true
         return Analysis(frame, raw)
     }

@@ -7,6 +7,7 @@ import java.io.File
 import java.io.IOException
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import kotlin.math.sqrt
 import ru.centhis.songbook.reader.ScrollMetrics
 import ru.centhis.songbook.reader.ScrollRecording
 import ru.centhis.songbook.reader.ScrollRecordings
@@ -36,12 +37,17 @@ internal class Capture(private val folder: File) : ScrollRecording {
     override fun append(samples: ShortArray, metrics: ScrollMetrics) = with(metrics) {
         if (chunks % 10 == 0 && folder.usableSpace < 32L * 1024 * 1024) throw IOException("Insufficient free space")
         if (chunks == 0) {
-            trace.write("chunk,time,sound,confidence,match,scrollY,height,first,last,predicted,speed,state,msPerSyllable\n")
+            trace.write("chunk,time,sound,confidence,match,scrollY,height,first,last,predicted,speed,state,msPerSyllable,rms,vosk1,vosk2,vosk3\n")
         }
         buffer.asShortBuffer().put(samples)
         audio.write(buffer.array())
-        trace.write(listOf(chunks++, frame.time, frame.voice.sound, frame.voice.confidence, frame.match?.index,
-            scrollY, height, frame.window.first, frame.window.last, frame.predicted, speed, frame.state, frame.msPerSyllable)
+        val frame = analysis.frame
+        val rms = sqrt(samples.sumOf { it.toDouble() * it } / samples.size)
+        // Count changes in decoder output before the vocal gate, without logging words.
+        val updates = analysis.raw.map { if (it != null && it.text.isNotBlank() && it.text != "[unk]") 1 else 0 }
+        trace.write((listOf(chunks++, frame.time, frame.voice.sound, frame.voice.confidence, frame.match?.index,
+            scrollY, height, frame.window.first, frame.window.last, frame.predicted, speed, frame.state, frame.msPerSyllable,
+            rms) + updates)
             .joinToString(",", postfix = "\n") { it?.toString().orEmpty() })
         if (chunks % 10 == 0) {
             audio.flush()

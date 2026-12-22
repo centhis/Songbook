@@ -7,6 +7,8 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import ru.centhis.songbook.reader.ScrollMetrics
+import ru.centhis.songbook.reader.Hypothesis
+import ru.centhis.songbook.speech.Analysis
 import ru.centhis.songbook.speech.CHUNK_SAMPLES
 import ru.centhis.songbook.reader.LyricLanguage
 import ru.centhis.songbook.reader.LyricTempo
@@ -20,9 +22,9 @@ class CaptureTest {
             Capture(folder).use { capture ->
                 val tempo = LyricTempo(PerformanceScore(listOf("song"), LyricLanguage.EN), 0)
                 repeat(12) { i ->
-                    capture.append(data, ScrollMetrics(
-                        tempo.step(i * 100L, null, emptyList()), 0, 1000, 0.0,
-                    ))
+                    val raw = listOf(Hypothesis("song", false), null, Hypothesis("[unk]", true))
+                    val analysis = Analysis(tempo.step(i * 100L, null, emptyList()), raw)
+                    capture.append(data, ScrollMetrics(analysis, 0, 1000, 0.0))
                 }
                 assertTrue(!folder.resolve("complete").exists())
             }
@@ -33,6 +35,9 @@ class CaptureTest {
             val rows = folder.resolve("scroll.csv").readLines()
             assertEquals(13, rows.size)
             assertEquals("11", rows.last().substringBefore(','))
+            assertEquals(rows.first().split(',').size, rows.last().split(',').size)
+            assertTrue(rows.last().endsWith(",4660.0,1,0,0"))
+            assertTrue(rows.none { "song" in it })
             assertEquals("12", folder.resolve("complete").readText())
         } finally {
             folder.deleteRecursively()
